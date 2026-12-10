@@ -1,0 +1,432 @@
+import { execFile } from 'node:child_process'
+import type { PluginRequestInput, PluginRequestOutput } from 'orca'
+import type { OrcaWorkerApi } from 'orca/worker'
+import {
+  attentionQueue,
+  buildBoard,
+  groupOfEvent,
+  groupRows,
+  hasPath,
+  nextAttention,
+  pathSet,
+  parseCli,
+  STATUS_LABELS,
+  unwrap,
+  type Board,
+  type BoardRow,
+  type GroupId,
+  type PsResult,
+  type Repo
+} from './board'
+import './protocol'
+
+/** Runs the `orca` CLI and answers its stdout. */
+export type CliRunner = (args: string[]) => Promise<string>
+
+/** Node's process errors carry a `code` such as ENOENT (missing binary) or a numeric exit code. */
+type CliError = Error & { code?: string | number }
+
+// Orca's CLI is the only place that lists native chat sessions with their titles; the plugin host
+// API's `agents.list` covers terminal agents only. Try the macOS app bundle first, then PATH.
+const ORCA_CANDIDATES = ['/Applications/Orca.app/Contents/Resources/bin/orca', 'orca']
+/** Well above any real workspace count, so `ps` does not cut the list at its default page size. */
+const PS_LIMIT = '2000'
+
+// Resource budget. Each CLI call starts a Node process (about 0.5 CPU-seconds and 115 MB), so the
+// worker only runs one when Orca's in-process workspace status (a few milliseconds) says something
+// changed, and never more often than MIN_GAP_MS. Idle projects cost no CLI runs at all.
+/** At most one CLI load per this window, however many changes or refreshes arrive. */
+export const MIN_GAP_MS = 15_000
+/**
+ * The status check is per workspace, so a second chat finishing in a busy workspace, or a working
+ * agent's latest reply, does not change it. While anything is working, reload this often anyway.
+ */
+export const STALE_MS = 90_000
+/** Project names and emoji change rarely; re-read them this often. */
+export const REPO_TTL_MS = 10 * 60_000
+/**
+ * How long a status an event put on a row outranks an older CLI answer. The CLI normally catches
+ * up within one reload; this only bounds how long a lost update could pin a row.
+ */
+export const PATCH_TTL_MS = 2 * 60_000
+/** How long a removed workspace's chats stay hidden from CLI answers that may predate the removal. */
+export const REMOVED_TTL_MS = 60_000
+/** Coalesces a burst of agent events into one push to the open panels. */
+export const PUSH_DEBOUNCE_MS = 100
+function execOnce(file: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { timeout: 20000, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {
+      if (!error) return resolve(stdout)
+      const failure = error as CliError
+      // A failing `--json` command still prints Orca's own error envelope; prefer its message.
+      try {
+        const text = (JSON.parse(stdout) as { error?: { message?: string } } | null)?.error?.message
+        if (text) return reject(Object.assign(new Error(text), { code: failure.code }))
+      } catch {
+        // stdout was not JSON; report the process error below.
+      }
+      reject(failure)
+    })
+  })
+}
+
+export function defaultRunner(): CliRunner {
+  let resolved: string | null = null
+  return async (args) => {
+    if (resolved) return execOnce(resolved, args)
+    for (const candidate of ORCA_CANDIDATES) {
+      try {
+        const out = await execOnce(candidate, args)
+        resolved = candidate
+        return out
+      } catch (error) {
+        // Only a missing binary moves on to the next candidate. A timeout or a real CLI error is the
+        // answer: retrying it on another path would double the wait and hide the real message.
+        if ((error as CliError).code !== 'ENOENT') throw error
+      }
+    }
+    throw new Error("Could not find Orca's command-line tool (orca). Install it from Orca's settings.")
+  }
+}
+
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((item) => b.has(item))
+}
+
+function samePath(a: string, b: string): boolean {
+  const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p)
+  return trim(a) === trim(b)
+}
+
+/** Command id in orca-plugin.json's `contributes.commands`. */
+export const NEXT_CHAT_COMMAND = 'agents.nextChat'
+/** Status bar item id in orca-plugin.json's `contributes.statusBarItems`. */
+export const STATUS_ITEM = 'next-chat'
+/** How long the status bar shows a shortcut's result before it goes back to its resting label. */
+export const FLASH_MS = 4_000
+/** The default shortcut as the platform writes it: Mod is Cmd on macOS and Ctrl elsewhere. */
+const SHORTCUT = process.platform === 'darwin' ? '⌘⇧U' : 'Ctrl+Shift+U'
+const RESTING = { text: 'Agents', icon: 'agent', tone: 'neutral', tooltip: `Go to the next chat that needs you (${SHORTCUT})` } as const
+
+type OpenTarget = PluginRequestInput<'board.open'>
+type OpenResult = PluginRequestOutput<'board.open'>
+
+/**
+ * What Orca's in-process workspace list says, reduced to what a reload depends on. `open` holds the
+ * workspace paths Orca lists, or null when the list was cut short and cannot be trusted for that.
+ * `idle` holds the paths of workspaces with no open chat (`agents.list` is empty), e.g. after you
+ * close a chat from Orca's sidebar; null when that could not be read.
+ */
+type Status = { key: string; working: boolean; open: Set<string> | null; idle: Set<string> | null }
+
+/** A status an `agent.status.changed` event gave a chat, newer than the CLI answer it patches. */
+type Patch = { group: GroupId; since: number; at: number }
+
+type AgentEvent = {
+  paneKey: string
+  state: string
+  receivedAt: number
+  mainAgent?: { outcome?: string; stateStartedAt: number }
+}
+
+export function createActivate(run: CliRunner, clock: () => number = Date.now) {
+  return function activate(orca: OrcaWorkerApi): void {
+    /** `base` is the last CLI answer as built; `board` is it with event patches laid over. */
+    let cached: { base: Board; board: Board; at: number; status: string } | null = null
+    let repos: { list: Repo[]; at: number } | null = null
+    let inflight: Promise<Board> | null = null
+    let lastLoadAt = Number.NEGATIVE_INFINITY
+    let lastError: Error | null = null
+    /** Event statuses by pane key, kept until a CLI answer is at least as new. */
+    const patches = new Map<string, Patch>()
+    /** Removed workspace paths and when, so a CLI answer that predates the removal cannot bring them back. */
+    const removed = new Map<string, number>()
+    /** An event named a chat the board does not have yet (a new chat): the next request reloads. */
+    let unknownChat = false
+    /**
+     * Panes still unknown after the reload they caused (e.g. sub-agents), and when: they do not force
+     * another reload until STALE_MS has passed, so a chat the CLI listed late still shows up.
+     */
+    const unmatched = new Map<string, number>()
+    let unknownPanes = new Set<string>()
+    /** Workspaces with no open chat, from the last status check; their rows are hidden. */
+    let idle = new Set<string>()
+
+    /**
+     * Each workspace's agent state, unread flag and number of open chats. `lastActivityAt` is left
+     * out on purpose: a working agent bumps it constantly, which would turn every check into a
+     * reload. The chat count is what changes when you close a chat: Orca raises no event for that
+     * and the workspace state stays the same. Both calls are in-process (about 30 ms for 35
+     * workspaces), not CLI runs.
+     */
+    async function status(): Promise<Status | null> {
+      try {
+        const { workspaces, truncated } = await orca.host.call('workspace.list', { includeStatus: true })
+        const counts = await Promise.all(
+          workspaces.map((w) =>
+            orca.host
+              .call('agents.list', { workspaceId: w.id })
+              .then((answer) => answer.agents.length)
+              .catch(() => null)
+          )
+        )
+        const parts = workspaces.map(
+          (w, i) => `${w.id}:${w.status?.state ?? '-'}:${w.status?.unread ? 1 : 0}:${counts[i] ?? '?'}`
+        )
+        return {
+          key: parts.sort().join('|'),
+          working: workspaces.some((w) => w.status?.state === 'working'),
+          open: truncated ? null : pathSet(workspaces.map((w) => w.path)),
+          idle: pathSet(workspaces.filter((_, i) => counts[i] === 0).map((w) => w.path))
+        }
+      } catch (error) {
+        // Without the cheap check, fall back to time: reload at most once per MIN_GAP_MS.
+        orca.log(`workspace status unavailable: ${error instanceof Error ? error.message : String(error)}`)
+        return null
+      }
+    }
+
+    async function readRepos(): Promise<Repo[]> {
+      if (repos && clock() - repos.at < REPO_TTL_MS) return repos.list
+      const list = unwrap(parseCli<{ repos?: Repo[] }>(await run(['repo', 'list', '--json']))).repos ?? []
+      repos = { list, at: clock() }
+      return list
+    }
+
+    /**
+     * Lays event statuses and removals over a CLI answer (always the unpatched one, so a patch is
+     * judged against what the CLI said). A patch is dropped once the answer has caught up with it
+     * (same group, or a state change at least as new) or after PATCH_TTL_MS.
+     */
+    function settle(board: Board, now: number): Board {
+      for (const [path, at] of removed) if (now - at >= REMOVED_TTL_MS) removed.delete(path)
+      for (const [pane, patch] of patches) if (now - patch.at >= PATCH_TTL_MS) patches.delete(pane)
+      const gone = pathSet(removed.keys())
+      const rows: BoardRow[] = []
+      for (const row of board.groups.flatMap((group) => group.rows)) {
+        if (gone.size > 0 && hasPath(gone, row.path)) continue
+        if (idle.size > 0 && hasPath(idle, row.path)) continue
+        const patch = row.paneKey ? patches.get(row.paneKey) : undefined
+        if (patch && row.paneKey) {
+          if (row.group === patch.group || row.since >= patch.since || now - patch.at >= PATCH_TTL_MS) {
+            patches.delete(row.paneKey)
+          } else {
+            rows.push({ ...row, group: patch.group, since: patch.since })
+            continue
+          }
+        }
+        rows.push(row)
+      }
+      return { ...board, groups: groupRows(rows), total: rows.length }
+    }
+
+    let pushTimer: ReturnType<typeof setTimeout> | null = null
+    /** Sends the cached board to every open panel, once per burst of events. */
+    function push(): void {
+      if (pushTimer) return
+      pushTimer = setTimeout(() => {
+        pushTimer = null
+        if (!cached) return
+        try {
+          orca.panels.post('board.changed', cached.board)
+        } catch (error) {
+          // Too large or rate-limited: panels still get the board on their next request.
+          orca.log(`board push failed: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }, PUSH_DEBOUNCE_MS)
+      ;(pushTimer as { unref?: () => void }).unref?.()
+    }
+
+    /** Re-lays the patches over the last CLI answer, newer than the board panels saw, and pushes it. */
+    function resettle(): void {
+      if (!cached) return
+      const next = settle(cached.base, clock())
+      cached = { ...cached, board: { ...next, updatedAt: Math.max(clock(), cached.board.updatedAt + 1) } }
+      push()
+    }
+
+    /**
+     * Moves a chat to its new group the moment Orca reports it, with no CLI run. The workspace-level
+     * status the reload check reads misses this when another chat in the same workspace is already
+     * working, and a reload is limited to one per MIN_GAP_MS anyway.
+     */
+    function onAgentStatus(event: AgentEvent): void {
+      if (!event.paneKey) return
+      const since = event.mainAgent?.stateStartedAt ?? event.receivedAt
+      const group = groupOfEvent(event.state, event.mainAgent?.outcome)
+      const find = (board: Board | undefined) =>
+        board?.groups.flatMap((g) => g.rows).find((r) => r.paneKey === event.paneKey)
+      const row = find(cached?.board)
+      const base = find(cached?.base)
+      if (!cached || !row || !base) {
+        const at = unmatched.get(event.paneKey)
+        if (at === undefined || clock() - at >= STALE_MS) {
+          unmatched.delete(event.paneKey)
+          unknownChat = true
+          unknownPanes.add(event.paneKey)
+        }
+        return
+      }
+      // An event older than what the CLI already reported changes nothing.
+      if (row.group === group || since < base.since) return
+      patches.set(event.paneKey, { group, since, at: clock() })
+      orca.log(`event: "${row.title}" ${row.group} -> ${group}`)
+      resettle()
+    }
+
+    /** Drops a removed workspace's chats now; the CLI may list it until its next answer. */
+    function onWorkspaceRemoved(event: { path: string }): void {
+      removed.set(event.path, clock())
+      orca.log(`event: workspace removed at ${event.path}`)
+      resettle()
+    }
+
+    function load(statusKey: string, open: Set<string> | null): Promise<Board> {
+      if (inflight) return inflight
+      // New chats this reload is for; handed back if it fails.
+      const asked = unknownPanes
+      unknownChat = false
+      unknownPanes = new Set()
+      inflight = (async () => {
+        lastLoadAt = clock()
+        orca.log('cli load')
+        const [psOut, repoList] = await Promise.all([
+          run(['worktree', 'ps', '--limit', PS_LIMIT, '--json']),
+          readRepos()
+        ])
+        const base = buildBoard(unwrap(parseCli<PsResult>(psOut)), repoList, clock(), open)
+        const settled = settle(base, clock())
+        // Never older than a board an event already pushed, or panels would ignore it.
+        const board = { ...settled, updatedAt: Math.max(settled.updatedAt, (cached?.board.updatedAt ?? 0) + 1) }
+        // The status read before this load: if it moved while `ps` ran, the next check reloads.
+        cached = { base, board, at: clock(), status: statusKey }
+        // Panes the reload did not turn into rows (sub-agents, cleared chats) do not ask again.
+        const known = new Set(board.groups.flatMap((g) => g.rows).map((r) => r.paneKey))
+        for (const pane of asked) if (!known.has(pane)) unmatched.set(pane, clock())
+        for (const [pane, at] of unmatched) if (clock() - at >= STALE_MS) unmatched.delete(pane)
+        return board
+      })()
+        .then((board) => {
+          lastError = null
+          return board
+        })
+        .catch((error: Error) => {
+          lastError = error
+          // The reload a new chat asked for did not happen: ask again next time.
+          if (asked.size > 0) {
+            unknownChat = true
+            for (const pane of asked) unknownPanes.add(pane)
+          }
+          throw error
+        })
+        .finally(() => {
+          inflight = null
+        })
+      return inflight
+    }
+
+    /** The board, reloading only as the resource budget above allows. `force` reloads now. */
+    async function getBoard(force: boolean): Promise<Board> {
+      if (inflight) return inflight
+      if (force) {
+        const current = await status()
+        if (current?.idle) idle = current.idle
+        return load(current?.key ?? '', current?.open ?? null)
+      }
+      const now = clock()
+      const current = await status()
+      if (current?.idle && !sameSet(current.idle, idle)) {
+        // A chat was closed (or opened): show it now; the reload below, when allowed, fills in the rest.
+        idle = current.idle
+        resettle()
+      }
+      if (!cached) {
+        // A failing CLI must not be retried on every panel poll: repeat its error inside the gap.
+        if (lastError && now - lastLoadAt < MIN_GAP_MS) throw lastError
+        return load(current?.key ?? '', current?.open ?? null)
+      }
+      const changed = current === null || current.key !== cached.status || unknownChat
+      const stale = (current?.working ?? true) && now - cached.at >= STALE_MS
+      if (!changed && !stale) return cached.board
+      // Changed, but a load ran moments ago: answer the last board; the panel asks again shortly.
+      if (now - lastLoadAt < MIN_GAP_MS) return cached.board
+      return load(current?.key ?? '', current?.open ?? null)
+    }
+
+    async function open({ worktreeId, workspaceKind, path, hostId }: OpenTarget): Promise<OpenResult> {
+      const { workspaces } = await orca.host.call('workspace.list')
+      const match = workspaces.find(
+        (w) => samePath(w.path, path) && (hostId === null || w.hostId === null || w.hostId === hostId)
+      )
+      if (match) {
+        await orca.host.call('workspace.open', { workspaceId: match.id })
+        return { opened: true }
+      }
+      if (workspaceKind === 'git' && worktreeId) {
+        const answer = await run(['worktree', 'activate', '--worktree', `id:${worktreeId}`, '--json'])
+        const envelope = parseCli<{ activated?: boolean }>(answer)
+        if (envelope?.ok === false) {
+          return { opened: false, reason: envelope.error?.message ?? 'Orca could not open that workspace.' }
+        }
+        return { opened: true }
+      }
+      orca.log(`board.open: no workspace at ${path} on ${hostId ?? 'this machine'}`)
+      return { opened: false, reason: 'Orca no longer lists this workspace.' }
+    }
+
+    orca.events.on('agent.status.changed', onAgentStatus)
+    orca.events.on('workspace.removed', onWorkspaceRemoved)
+    orca.events.on('workspace.created', (event) => {
+      if (removed.delete(event.path)) unknownChat = true
+    })
+    orca.panels.handle('board.get', (input) => getBoard(input?.force === true))
+    orca.panels.handle('board.open', open)
+
+    // Mod+Shift+U by default (orca-plugin.json); rebindable in Orca's keyboard settings. Each press
+    // opens the next chat that wants the person, wrapping round, so repeated presses walk the queue.
+    let lastVisited: string | null = null
+    orca.commands.register(NEXT_CHAT_COMMAND, async () => {
+      const { answer, tone } = await goToNextChat().catch((error: unknown) => ({
+        answer: `Could not check your chats: ${error instanceof Error ? error.message : String(error)}`,
+        tone: 'danger' as const
+      }))
+      orca.log(`next chat: ${answer}`)
+      flash(answer, tone)
+      return answer
+    })
+
+    type Tone = 'neutral' | 'success' | 'warning' | 'danger'
+
+    async function goToNextChat(): Promise<{ answer: string; tone: Tone }> {
+      const row = nextAttention(attentionQueue(await getBoard(false)), lastVisited)
+      if (!row) return { answer: 'No chat needs you right now.', tone: 'neutral' }
+      lastVisited = row.key
+      const result = await open(row)
+      if (!result.opened) return { answer: result.reason ?? 'Could not open that chat.', tone: 'danger' }
+      const tone: Tone = row.group === 'failed' ? 'danger' : row.group === 'needs-you' ? 'warning' : 'success'
+      return { answer: `${STATUS_LABELS[row.group]}: ${row.title} (${row.project})`, tone }
+    }
+
+    // Orca drops a keyboard command's return value, so without this a press that finds nothing
+    // looks like a dead key. The status bar shows the result briefly, then its resting label.
+    let flashTimer: ReturnType<typeof setTimeout> | null = null
+    function setItem(patch: { text: string; tone: Tone; tooltip?: string; icon?: typeof RESTING.icon }): void {
+      orca.host.call('statusBar.update', { id: STATUS_ITEM, ...patch }).catch((error: unknown) => {
+        orca.log(`status bar update failed: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
+    function flash(answer: string, tone: Tone): void {
+      const text = answer.length > 64 ? `${answer.slice(0, 63)}…` : answer
+      setItem({ text, tone, tooltip: answer.slice(0, 256) })
+      if (flashTimer) clearTimeout(flashTimer)
+      flashTimer = setTimeout(() => {
+        flashTimer = null
+        setItem({ ...RESTING })
+      }, FLASH_MS)
+      // Node's timer has unref(); keep the flash from holding the worker open at shutdown.
+      ;(flashTimer as { unref?: () => void }).unref?.()
+    }
+  }
+}
+
+export default createActivate(defaultRunner())

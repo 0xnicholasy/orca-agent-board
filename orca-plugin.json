@@ -1,0 +1,90 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-board",
+  "name": "Agent Board",
+  "version": "0.1.0",
+  "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Cmd/Ctrl+Shift+U jumps to the next chat that needs you.",
+  "author": {
+    "name": "0xnicholasy",
+    "url": "https://github.com/0xnicholasy"
+  },
+  "repository": "https://github.com/0xnicholasy/orca-agent-board",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "cover": {
+    "path": "media/cover.png",
+    "alt": "The Agents panel listing chats from four projects, beside the same chats grouped by status"
+  },
+  "screenshots": [
+    {
+      "path": "media/screenshot-projects.png",
+      "caption": "Projects tab: one section per project, most urgent chat first, with counts of what needs you.",
+      "alt": "The Agents panel on its Projects tab: storefront, mobile-app, api-server and docs-site sections, each listing chats with a status badge"
+    },
+    {
+      "path": "media/screenshot-status.png",
+      "caption": "Status tab: every chat sorted into Needs you, Failed, Working and Done; unread replies are marked New.",
+      "alt": "The Agents panel on its Status tab: chats under Needs you, Failed, Working and Done, with unread ones marked New"
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "board",
+        "title": "Agents",
+        "icon": "agent",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "agents.nextChat",
+        "title": "Agents: Go to Next Chat That Needs You"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "agents.nextChat",
+        "key": "Mod+Shift+U"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "next-chat",
+        "text": "Agents",
+        "icon": "agent",
+        "tooltip": "Go to the next chat that needs you (Cmd/Ctrl+Shift+U)",
+        "command": "agents.nextChat"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      },
+      {
+        "on": "workspace.removed"
+      },
+      {
+        "on": "workspace.created"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
+    }
+  ]
+}

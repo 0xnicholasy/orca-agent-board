@@ -1,0 +1,76 @@
+import { assert, mockHost, mount, test } from 'orca/testing'
+import { buildBoard } from './board'
+import { NOW, ps, repos } from './fixtures'
+import * as panel from './panel'
+
+const board = buildBoard(ps, repos, NOW)
+
+test('shows each group with chat titles and project names, and opens a row', async () => {
+  const opened: unknown[] = []
+  const host = mockHost({
+    requests: {
+      'board.get': () => board,
+      'board.open': (input) => {
+        opened.push(input)
+        return { opened: true }
+      }
+    }
+  })
+  const view = await mount(panel, { host })
+  // Project view (the default): one card per project, its chats inside, project named once.
+  const section = (title: string) => view.find({ type: 'Collapsible', label: title })
+  assert.ok(section('🛠️  dev-tools'), view.summary().join('\n'))
+  assert.ok(section('🖥️  webapp-frontend'))
+  assert.ok(view.find({ text: 'Landing page redesign' }))
+  assert.ok(view.find({ text: /^dev · (now|\d+[mhd])$/ }))
+  assert.ok(view.find({ type: 'Badge', text: 'Needs you' }))
+
+  // Status view: the phone app's grouping, with the project on each row.
+  await view.select({ type: 'Tabs' }, 'status')
+  for (const label of ['Needs you  1', 'Failed  1', 'Working  1', 'Done  2']) assert.ok(section(label), label)
+  assert.ok(view.find({ text: /^🖥️ webapp-frontend · dev · (now|\d+[mhd])$/ }))
+
+  await view.press({ type: 'ListItem', testId: 'chat-working' })
+  assert.deepEqual(opened, [{ worktreeId: 'repo-web::/w/frontend/stickleback', workspaceKind: 'git', path: '/w/frontend/stickleback', hostId: null }])
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+  assert.deepEqual(view.warnings, [])
+  await view.unmount()
+})
+
+test('search filters rows and hides empty groups', async () => {
+  const host = mockHost({ requests: { 'board.get': () => board } })
+  const view = await mount(panel, { host })
+  await view.type({ label: 'Search chats' }, 'youtube')
+  assert.ok(view.find({ text: 'Research YouTube Shorts trends' }))
+  assert.equal(view.find({ text: 'Landing page redesign' }), null)
+  assert.equal(view.find({ type: 'Collapsible', label: '🖥️  webapp-frontend' }), null)
+  await view.unmount()
+})
+
+test('a failed load shows the reason instead of an endless skeleton', async () => {
+  const host = mockHost({
+    requests: {
+      'board.get': () => {
+        throw new Error('orca CLI not found')
+      }
+    }
+  })
+  const view = await mount(panel, { host })
+  try {
+    assert.ok(view.find({ type: 'Callout', text: /orca CLI not found/ }), view.summary().join('\n'))
+    assert.equal(view.find({ type: 'Skeleton' }), null)
+  } finally {
+    await view.unmount()
+  }
+})
+
+test('warns when Orca cut the list short instead of silently dropping chats', async () => {
+  const host = mockHost({ requests: { 'board.get': () => ({ ...board, truncated: true }) } })
+  const view = await mount(panel, { host })
+  try {
+    assert.ok(view.find({ type: 'Callout', text: /cut its workspace list short/ }), view.summary().join('\n'))
+  } finally {
+    await view.unmount()
+  }
+})

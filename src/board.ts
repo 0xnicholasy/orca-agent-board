@@ -1,0 +1,323 @@
+// Turns `orca worktree ps --json` and `orca repo list --json` output into the rows the panel shows.
+// Pure functions only, so tests can feed them fixtures.
+
+export type GroupId = 'needs-you' | 'failed' | 'working' | 'done'
+
+export type BoardRow = {
+  /** Orca session id of the chat or terminal agent; unique per row. */
+  key: string
+  /** The pane Orca's `agent.status.changed` events name, so an event can update this row in place. */
+  paneKey: string | null
+  group: GroupId
+  /** What the chat is for: its conversation name, task title or first prompt line. */
+  title: string
+  /** Project the workspace belongs to, as Orca's sidebar names it. */
+  project: string
+  /** Project emoji from Orca's project icon setting, or an empty string. */
+  emoji: string
+  /** Workspace name, or null when it only repeats the project name. */
+  workspace: string | null
+  /** Agent kind, e.g. claude or codex. */
+  agent: string | null
+  /** The agent's last reply, cut to one short line. */
+  preview: string
+  unread: boolean
+  /** Milliseconds since the epoch when the agent entered its current state. */
+  since: number
+  worktreeId: string
+  workspaceKind: string
+  path: string
+  /** Host that owns the workspace (`local`, `ssh:…`, `runtime:…`), or null when Orca records none. */
+  hostId: string | null
+}
+
+export type BoardGroup = { id: GroupId; label: string; rows: BoardRow[] }
+
+export type Board = {
+  groups: BoardGroup[]
+  total: number
+  updatedAt: number
+  /** True when Orca's CLI cut the workspace list short, so some chats are missing. */
+  truncated?: boolean
+  /** Hosts (e.g. paired servers) the CLI could not cover, so their chats are missing. */
+  missingHosts?: string[]
+}
+
+export type PsAgent = {
+  orcaSessionId?: string | null
+  paneKey?: string | null
+  state?: string | null
+  agentType?: string | null
+  prompt?: string | null
+  taskTitle?: string | null
+  displayName?: string | null
+  conversationName?: string | null
+  lastAssistantMessage?: string | null
+  stateStartedAt?: number | null
+  updatedAt?: number | null
+  mainAgent?: { state?: string | null; outcome?: string | null; stateStartedAt?: number | null } | null
+  activity?: { listed?: boolean; status?: string | null; unread?: boolean; sortAt?: number | null } | null
+}
+
+export type PsWorktree = {
+  worktreeId?: string
+  workspaceKind?: string
+  repoId?: string
+  repo?: string
+  path?: string
+  hostId?: string | null
+  displayName?: string | null
+  branch?: string | null
+  isArchived?: boolean
+  agents?: PsAgent[]
+}
+
+export type PsResult = {
+  worktrees?: PsWorktree[]
+  truncated?: boolean
+  hostScope?: { hostIds?: string[]; omittedHostIds?: string[] } | null
+}
+
+export type Repo = {
+  id?: string
+  displayName?: string
+  repoIcon?: { type?: string; emoji?: string } | null
+}
+
+type CliEnvelope<T> = { ok?: boolean; result?: T; error?: { message?: string } }
+
+const GROUP_LABELS: Record<GroupId, string> = {
+  'needs-you': 'Needs you',
+  failed: 'Failed',
+  working: 'Working',
+  done: 'Done'
+}
+
+const GROUP_ORDER: GroupId[] = ['needs-you', 'failed', 'working', 'done']
+
+const NEEDS_YOU = new Set(['blocked', 'waiting', 'permission', 'needs-input', 'input'])
+const FAILED_OUTCOMES = new Set(['failure', 'interruption'])
+const WORKING = new Set(['working', 'monitoring', 'running'])
+
+/** Parses a `--json` answer, with a readable error when the CLI printed something else. */
+export function parseCli<T>(text: string): CliEnvelope<T> | null {
+  try {
+    return JSON.parse(text) as CliEnvelope<T> | null
+  } catch {
+    const head = text.trim().split('\n')[0]?.slice(0, 120) ?? ''
+    throw new Error(head ? `orca CLI did not answer JSON: ${head}` : 'orca CLI printed nothing')
+  }
+}
+
+/** Reads the `result` object Orca's CLI wraps every `--json` answer in. */
+export function unwrap<T>(envelope: CliEnvelope<T> | null): T {
+  if (!envelope || typeof envelope !== 'object') throw new Error('orca CLI gave no answer')
+  if (envelope.ok === false) throw new Error(envelope.error?.message ?? 'orca CLI reported an error')
+  if (envelope.result === undefined || envelope.result === null) throw new Error('orca CLI answer had no result')
+  return envelope.result
+}
+
+/** The group an `agent.status.changed` event puts a chat in: its state and the main agent's outcome. */
+export function groupOfEvent(state: string, outcome?: string | null): GroupId {
+  return groupOf({ state, mainAgent: { outcome: outcome ?? null } })
+}
+
+export function groupOf(agent: PsAgent): GroupId {
+  const state = agent.state ?? ''
+  const activity = agent.activity?.status ?? ''
+  if (NEEDS_YOU.has(state) || NEEDS_YOU.has(activity)) return 'needs-you'
+  if (activity === 'failed') return 'failed'
+  if (state === 'done' && FAILED_OUTCOMES.has(agent.mainAgent?.outcome ?? '')) return 'failed'
+  if (WORKING.has(state) || WORKING.has(activity)) return 'working'
+  return 'done'
+}
+
+function firstLine(text: string | null | undefined, max: number): string {
+  if (!text) return ''
+  // Strip markdown markers only where they are markup: leading heading/quote/list marks and paired
+  // bold or code marks. Underscores and `#` inside words (claude_cpu_watcher, #123) stay.
+  const line = text
+    .split('\n')
+    .map((part) =>
+      part
+        .replace(/^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+)+/, '')
+        .replace(/\*\*|`/g, '')
+        .trim()
+    )
+    .find((part) => part.length > 0)
+  if (!line) return ''
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line
+}
+
+export function titleOf(agent: PsAgent): string {
+  return (
+    firstLine(agent.conversationName, 80) ||
+    firstLine(agent.taskTitle, 80) ||
+    firstLine(agent.displayName, 80) ||
+    firstLine(agent.prompt, 80) ||
+    'Untitled chat'
+  )
+}
+
+function shortBranch(branch: string | null | undefined): string {
+  return (branch ?? '').replace(/^refs\/heads\//, '')
+}
+
+export function workspaceLabel(worktree: PsWorktree, project: string): string | null {
+  const name = (worktree.displayName ?? '').trim() || shortBranch(worktree.branch)
+  if (!name || name.toLowerCase() === project.toLowerCase()) return null
+  return name
+}
+
+function trimPath(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, '') : path
+}
+
+/** True when `path` is one of `paths`, ignoring a trailing slash. */
+export function hasPath(paths: ReadonlySet<string>, path: string): boolean {
+  return paths.has(trimPath(path))
+}
+
+/** Paths in the form `hasPath` looks up. */
+export function pathSet(paths: Iterable<string>): Set<string> {
+  return new Set([...paths].map(trimPath))
+}
+
+/** Sorts rows into the status groups, needing-you first, unread then newest first inside each. */
+export function groupRows(rows: BoardRow[]): BoardGroup[] {
+  return GROUP_ORDER.map((id) => ({
+    id,
+    label: GROUP_LABELS[id],
+    rows: rows
+      .filter((row) => row.group === id)
+      .sort((a, b) => Number(b.unread) - Number(a.unread) || b.since - a.since)
+  }))
+}
+
+/**
+ * `open` is the set of workspace paths Orca lists right now (`workspace.list`); a worktree the CLI
+ * still reports but Orca no longer lists is a closed workspace, so its chats are left out. Null
+ * when that list is unavailable or cut short: then nothing is left out.
+ */
+export function buildBoard(ps: PsResult, repos: Repo[], now: number, open: ReadonlySet<string> | null = null): Board {
+  const repoById = new Map<string, Repo>()
+  for (const repo of repos) if (repo.id) repoById.set(repo.id, repo)
+
+  const rows: BoardRow[] = []
+  const seen = new Set<string>()
+
+  for (const worktree of ps.worktrees ?? []) {
+    if (worktree.isArchived) continue
+    if (open && !hasPath(open, worktree.path ?? '')) continue
+    const repo = worktree.repoId ? repoById.get(worktree.repoId) : undefined
+    const project = repo?.displayName || worktree.repo || 'Other'
+    const emoji = repo?.repoIcon?.type === 'emoji' ? (repo.repoIcon.emoji ?? '') : ''
+    for (const agent of worktree.agents ?? []) {
+      if (agent.activity && agent.activity.listed === false) continue
+      const key = agent.orcaSessionId || agent.paneKey
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      rows.push({
+        key,
+        paneKey: agent.paneKey ?? null,
+        group: groupOf(agent),
+        title: titleOf(agent),
+        project,
+        emoji,
+        workspace: workspaceLabel(worktree, project),
+        agent: agent.agentType ?? null,
+        preview: firstLine(agent.lastAssistantMessage, 140),
+        unread: agent.activity?.unread === true,
+        // 0 when Orca records no time: the row sorts last and shows no age, rather than a fake "now".
+        since: agent.stateStartedAt ?? agent.activity?.sortAt ?? agent.updatedAt ?? 0,
+        worktreeId: worktree.worktreeId ?? '',
+        workspaceKind: worktree.workspaceKind ?? '',
+        path: worktree.path ?? '',
+        hostId: worktree.hostId ?? null
+      })
+    }
+  }
+
+  return {
+    groups: groupRows(rows),
+    total: rows.length,
+    updatedAt: now,
+    truncated: ps.truncated === true,
+    missingHosts: ps.hostScope?.omittedHostIds ?? []
+  }
+}
+
+/** Compact age for a row ("now", "47m", "3h", "2d"); empty when the time is unknown (0). */
+export function ageLabel(since: number, now: number): string {
+  if (since <= 0) return ''
+  const seconds = Math.max(0, Math.floor((now - since) / 1000))
+  if (seconds < 60) return 'now'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  return `${Math.floor(hours / 24)}d`
+}
+
+/** One project's chats, for the panel's project view. */
+export type ProjectGroup = {
+  project: string
+  emoji: string
+  rows: BoardRow[]
+  /** The most urgent status among its chats: what the project's header shows. */
+  status: GroupId
+  /** Chats per status, e.g. { working: 2, done: 3 }. */
+  counts: Partial<Record<GroupId, number>>
+  unread: number
+}
+
+export const STATUS_LABELS = GROUP_LABELS
+
+/**
+ * Regroups the board by project, the way herdr rolls each workspace up to its most urgent agent:
+ * projects needing you come first, then failed, working and done, newest activity first inside
+ * each. Inside a project, chats keep the same urgency-then-recency order.
+ */
+export function byProject(rows: BoardRow[]): ProjectGroup[] {
+  const rank = (id: GroupId) => GROUP_ORDER.indexOf(id)
+  const groups = new Map<string, ProjectGroup>()
+  for (const row of rows) {
+    let group = groups.get(row.project)
+    if (!group) {
+      group = { project: row.project, emoji: row.emoji, rows: [], status: 'done', counts: {}, unread: 0 }
+      groups.set(row.project, group)
+    }
+    group.rows.push(row)
+    group.counts[row.group] = (group.counts[row.group] ?? 0) + 1
+    if (row.unread) group.unread += 1
+    if (rank(row.group) < rank(group.status)) group.status = row.group
+    if (!group.emoji && row.emoji) group.emoji = row.emoji
+  }
+  const latest = (group: ProjectGroup) => Math.max(...group.rows.map((row) => row.since))
+  const order = (a: BoardRow, b: BoardRow) =>
+    rank(a.group) - rank(b.group) || Number(b.unread) - Number(a.unread) || b.since - a.since
+  for (const group of groups.values()) group.rows.sort(order)
+  return [...groups.values()].sort(
+    (a, b) => rank(a.status) - rank(b.status) || latest(b) - latest(a) || a.project.localeCompare(b.project)
+  )
+}
+
+/**
+ * Chats that want the person, in the order the "next chat that needs you" shortcut visits them:
+ * needs you, then failed, then finished but unread; most recent first inside each.
+ */
+export function attentionQueue(board: Board): BoardRow[] {
+  const rows = board.groups.flatMap((group) => group.rows)
+  const tier = (row: BoardRow) =>
+    row.group === 'needs-you' ? 0 : row.group === 'failed' ? 1 : row.unread && row.group === 'done' ? 2 : -1
+  return rows
+    .filter((row) => tier(row) >= 0)
+    .sort((a, b) => tier(a) - tier(b) || b.since - a.since)
+}
+
+/** The chat after `lastKey` in the queue, wrapping round; the first one when `lastKey` is gone. */
+export function nextAttention(queue: BoardRow[], lastKey: string | null): BoardRow | null {
+  if (queue.length === 0) return null
+  const at = lastKey === null ? -1 : queue.findIndex((row) => row.key === lastKey)
+  return queue[(at + 1) % queue.length] ?? null
+}
