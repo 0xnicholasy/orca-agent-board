@@ -224,7 +224,17 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
      * judged against what the CLI said). A patch is dropped once the answer has caught up with it
      * (same group, or a state change at least as new) or after PATCH_TTL_MS.
      */
-    function settle(board: Board, now: number, onDrop?: (reason: DropReason, row: BoardRow) => void): Board {
+    /**
+     * `trusted` is false when the board was built without Orca's workspace list (cut short or
+     * unreadable): stale chats of closed workspaces can then show up and would wrongly reopen a
+     * closed project, so a closed project may show this once but stays closed.
+     */
+    function settle(
+      board: Board,
+      now: number,
+      onDrop?: (reason: DropReason, row: BoardRow) => void,
+      trusted = lastTrusted
+    ): Board {
       for (const [path, at] of removed) if (now - at >= REMOVED_TTL_MS) removed.delete(path)
       for (const [pane, patch] of patches) if (now - patch.at >= PATCH_TTL_MS) patches.delete(pane)
       const gone = pathSet(removed.keys())
@@ -250,7 +260,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         rows.push(row)
       }
       const shown = hideDismissed(rows, dismissed)
-      if (Object.keys(shown.live).length !== Object.keys(dismissed).length) {
+      if (trusted && Object.keys(shown.live).length !== Object.keys(dismissed).length) {
         // A closed project came back (a chat in it changed): forget that it was closed.
         dismissed = shown.live
         saveDismissed()
@@ -258,18 +268,34 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       return { ...board, groups: groupRows(shown.rows), total: shown.rows.length, closed: shown.closed }
     }
 
-    /** Closed finished projects; read from the plugin's storage once, before the first board. */
+    /** Whether the board's last CLI answer was filtered by Orca's workspace list (see settle). */
+    let lastTrusted = true
+    /**
+     * Closed finished projects, read from the plugin's storage before the first board. If that read
+     * fails, closes work for this session but are not saved (a save would overwrite the stored
+     * ones), and the next reload reads again.
+     */
     let dismissed: Dismissals = {}
-    const dismissedReady = orca.host
-      .call('storage.get', { key: DISMISSED_KEY })
-      .then(({ value }) => {
-        dismissed = parseDismissals(value)
-      })
-      .catch((error: unknown) => {
-        orca.log(`closed projects unavailable: ${error instanceof Error ? error.message : String(error)}`)
-      })
+    let dismissedLoaded = false
+    function readDismissed(): Promise<void> {
+      return orca.host
+        .call('storage.get', { key: DISMISSED_KEY })
+        .then(({ value }) => {
+          // Closes made before the read stay, on top of the stored ones.
+          dismissed = Object.assign(parseDismissals(value), dismissed)
+          dismissedLoaded = true
+        })
+        .catch((error: unknown) => {
+          orca.log(`closed projects unavailable: ${error instanceof Error ? error.message : String(error)}`)
+        })
+    }
+    let dismissedReady = readDismissed()
     function saveDismissed(): void {
-      orca.host.call('storage.set', { key: DISMISSED_KEY, value: dismissed }).catch((error: unknown) => {
+      if (!dismissedLoaded) {
+        orca.log('closed projects not saved: the stored ones could not be read')
+        return
+      }
+      orca.host.call('storage.set', { key: DISMISSED_KEY, value: { ...dismissed } }).catch((error: unknown) => {
         orca.log(`saving closed projects failed: ${error instanceof Error ? error.message : String(error)}`)
       })
     }
@@ -310,8 +336,10 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       const group = groupOfEvent(event.state, event.mainAgent?.outcome)
       const find = (board: Board | undefined) =>
         board?.groups.flatMap((g) => g.rows).find((r) => r.paneKey === event.paneKey)
-      const row = find(cached?.board)
       const base = find(cached?.base)
+      // A chat of a closed project is not on the board but is in the CLI answer: a change to it
+      // must still land, so the project comes back at once.
+      const row = find(cached?.board) ?? base
       if (!cached || !row || !base) {
         const at = unmatched.get(event.paneKey)
         if (at === undefined || clock() - at >= STALE_MS) {
@@ -362,12 +390,13 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         const [psOut, repoList] = await Promise.all([
           run(['worktree', 'ps', '--limit', PS_LIMIT, '--json']),
           readRepos(),
-          dismissedReady
+          dismissedLoaded ? undefined : (dismissedReady = dismissedReady.then(() => (dismissedLoaded ? undefined : readDismissed())))
         ])
         const dropped = new Map<DropReason, string[]>()
         const base = buildBoard(unwrap(parseCli<PsResult>(psOut)), repoList, clock(), open, (reason, agent) => {
           dropped.set(reason, [...(dropped.get(reason) ?? []), titleOf(agent)])
         })
+        lastTrusted = open !== null
         const settled = settle(base, clock(), (reason, row) => {
           dropped.set(reason, [...(dropped.get(reason) ?? []), row.title])
         })
@@ -587,10 +616,10 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     // Each press opens the next project's most urgent chat, wrapping round.
     async function goToProject(step: 1 | -1): Promise<Answer> {
       const projects = projectOrder(await getBoard(false))
-      const current = locate(projects, await focusedPath(), lastOpened)
-      const row = stepProject(projects, current, step)
+      const from = await focusedPath()
+      const row = stepProject(projects, locate(projects, from, lastOpened), step)
       if (!row) return { answer: 'No chats on the board yet.', tone: 'neutral' }
-      return goTo(row, projectAnswer(row))
+      return goTo(row, projectAnswer(row), from)
     }
     function projectAnswer(row: BoardRow): string {
       const place = row.emoji ? `${row.emoji} ${row.project}` : row.project
@@ -606,7 +635,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         const projects = alphabetical(projectOrder(await getBoard(false)))
         const row = projects[n - 1]?.rows[0]
         if (!row) return { answer: `No project ${n}: the board has ${projects.length}.`, tone: 'neutral' }
-        return goTo(row, `${n}. ${projectAnswer(row)}`)
+        return goTo(row, `${n}. ${projectAnswer(row)}`, await focusedPath())
       })
     }
 

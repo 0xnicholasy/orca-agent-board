@@ -532,3 +532,58 @@ test('the show-panel shortcut keeps its key when opening fails for another reaso
   assert.deepEqual(calls.at(-1), ['plugin', 'open', '0xnicholasy.agent-board', '--panel', 'board', '--json'])
   await worker.deactivate()
 })
+
+test('a status event for a chat of a closed project brings the project back at once, with no CLI run', async () => {
+  const calls: string[][] = []
+  const host = focusedHost(null)
+  const worker = await mountWorker({ default: createActivate(fakeCli(calls), () => NOW) }, { host })
+  await worker.request('board.dismiss', { projects: ['youtube'] })
+  const runs = calls.length
+  await worker.emit('agent.status.changed', {
+    paneKey: 'pane-done-new',
+    workspaceId: null,
+    state: 'working',
+    receivedAt: NOW + 1_000
+  } as never)
+  await waitForPush()
+  const pushed = worker.posts.filter((p) => p.event === 'board.changed').at(-1)?.payload as Board
+  assert.deepEqual(pushed.closed, [])
+  assert.equal(groupOfKey(pushed, 'chat-done-new'), 'working')
+  assert.equal(calls.length, runs)
+  assert.deepEqual(host.data().storage.dismissed, {})
+  await worker.deactivate()
+})
+
+test('a reload without a trustworthy workspace list does not forget a closed project', async () => {
+  // Orca's list is cut short, so a stale chat of a workspace it no longer lists shows up once.
+  const stale = { ...ps, worktrees: [...(ps.worktrees ?? []), { worktreeId: 'folder:old', workspaceKind: 'folder-workspace', repoId: 'repo-plain', repo: 'youtube', path: '/w/youtube-old', agents: [{ orcaSessionId: 'chat-stale', state: 'done' }] }] }
+  const cli: CliRunner = async (args) => (args[1] === 'ps' ? cliJson(stale) : fakeCli([])(args))
+  const host = mockHost({
+    results: {
+      'workspace.list': { workspaces: [{ id: 'ws-yt', kind: 'folder', name: 'main', path: '/w/youtube', branch: null, hostId: null }], truncated: true },
+      'agents.list': oneChat
+    },
+    storage: { dismissed: { youtube: { at: NOW, keys: ['chat-done-new', 'chat-done-old'] } } }
+  })
+  const worker = await mountWorker({ default: createActivate(cli, () => NOW) }, { host })
+  await worker.request('board.get', { force: true })
+  assert.deepEqual(Object.keys(host.data().storage.dismissed as object), ['youtube'])
+  await worker.deactivate()
+})
+
+test('closes are not saved over the stored ones when those could not be read', async () => {
+  const host = mockHost({
+    results: {
+      'storage.get': () => {
+        throw new Error('store busy')
+      }
+    },
+    storage: { dismissed: { youtube: { at: NOW, keys: ['chat-done-new', 'chat-done-old'] } } }
+  })
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host })
+  const board = (await worker.request('board.dismiss', { projects: ['dev-tools'] })) as Board
+  // dev-tools has a waiting chat, so nothing closes; and nothing is written over the stored value.
+  assert.deepEqual(board.closed, [])
+  assert.equal(host.callsOf('storage.set').length, 0)
+  await worker.deactivate()
+})

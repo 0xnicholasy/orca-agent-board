@@ -417,7 +417,8 @@ function stillDismissed(rows: BoardRow[], entry: { at: number; keys: string[] })
 export function hideDismissed(rows: BoardRow[], dismissed: Dismissals): { rows: BoardRow[]; closed: string[]; live: Dismissals } {
   const byName = new Map<string, BoardRow[]>()
   for (const row of rows) byName.set(row.project, [...(byName.get(row.project) ?? []), row])
-  const live: Dismissals = {}
+  // Null-prototype maps and own-key checks, so a project named `constructor` or `__proto__` works.
+  const live: Dismissals = Object.create(null)
   for (const [project, entry] of Object.entries(dismissed)) {
     const own = byName.get(project)
     // A project missing from this board (its workspace briefly unlisted, a paired host out of
@@ -425,7 +426,7 @@ export function hideDismissed(rows: BoardRow[], dismissed: Dismissals): { rows: 
     if (!own || stillDismissed(own, entry)) live[project] = entry
   }
   return {
-    rows: rows.filter((row) => !(row.project in live)),
+    rows: rows.filter((row) => !Object.hasOwn(live, row.project)),
     closed: Object.keys(live)
       .filter((project) => byName.has(project))
       .sort((a, b) => a.localeCompare(b)),
@@ -436,7 +437,7 @@ export function hideDismissed(rows: BoardRow[], dismissed: Dismissals): { rows: 
 /** Reads closed projects back from storage, keeping only well-formed entries. */
 export function parseDismissals(value: unknown): Dismissals {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  const out: Dismissals = {}
+  const out: Dismissals = Object.create(null)
   for (const [project, entry] of Object.entries(value as Record<string, unknown>)) {
     const { at, keys } = (entry ?? {}) as { at?: unknown; keys?: unknown }
     if (typeof at === 'number' && Array.isArray(keys) && keys.every((key) => typeof key === 'string')) {
@@ -448,7 +449,7 @@ export function parseDismissals(value: unknown): Dismissals {
 
 /** Closes each named project whose chats are all finished; others are left as they are. */
 export function dismiss(board: Board, projects: readonly string[], dismissed: Dismissals, now: number): Dismissals {
-  const next = { ...dismissed }
+  const next: Dismissals = Object.assign(Object.create(null), dismissed)
   for (const group of byProject(board.groups.flatMap((g) => g.rows))) {
     if (!projects.includes(group.project) || group.status !== 'done') continue
     next[group.project] = { at: Math.max(now, ...group.rows.map((row) => row.since)), keys: group.rows.map((row) => row.key) }

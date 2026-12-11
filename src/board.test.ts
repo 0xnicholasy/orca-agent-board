@@ -242,7 +242,7 @@ test('closing a finished project hides it until one of its chats changes or a ne
   // A chat that starts working again brings the project back, and the dismissal is dropped.
   const working = changed((row) => ({ ...row, group: 'working', since: NOW + 1 }))
   assert.ok(working.rows.some((row) => row.key === 'chat-done-new'))
-  assert.deepEqual(working.live, {})
+  assert.deepEqual({ ...working.live }, {})
   // A chat that finishes again after the close (a new reply) also brings it back.
   assert.deepEqual(changed((row) => ({ ...row, since: NOW + 5 })).closed, [])
   // A new chat in the project brings it back.
@@ -261,9 +261,17 @@ test('project numbers follow alphabetical order, as the picker lists them', () =
 
 test('closed projects read back from storage keep only well-formed entries', () => {
   assert.deepEqual(
-    parseDismissals({ ok: { at: 5, keys: ['a'] }, noKeys: { at: 5 }, badKey: { at: 5, keys: [1] }, junk: 'x' }),
+    { ...parseDismissals({ ok: { at: 5, keys: ['a'] }, noKeys: { at: 5 }, badKey: { at: 5, keys: [1] }, junk: 'x' }) },
     { ok: { at: 5, keys: ['a'] } }
   )
-  assert.deepEqual(parseDismissals(null), {})
-  assert.deepEqual(parseDismissals(['x']), {})
+  assert.deepEqual({ ...parseDismissals(null) }, {})
+  assert.deepEqual({ ...parseDismissals(['x']) }, {})
+})
+
+test('a project named like an Object property can be closed and shown again', () => {
+  const rows = board.groups.flatMap((g) => g.rows).map((row) => (row.project === 'youtube' ? { ...row, project: 'constructor' } : row))
+  // Not closed: nothing is hidden.
+  assert.equal(hideDismissed(rows, {}).rows.length, rows.length)
+  const closed = parseDismissals(JSON.parse('{"__proto__": {"at": 1, "keys": ["x"]}}'))
+  assert.deepEqual(Object.keys(closed), ['__proto__'])
 })
