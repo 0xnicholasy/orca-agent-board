@@ -7,13 +7,19 @@ import {
   groupOfEvent,
   groupRows,
   hasPath,
+  locate,
   nextAttention,
   pathSet,
   parseCli,
+  projectOrder,
+  stepChat,
+  stepProject,
   STATUS_LABELS,
+  titleOf,
   unwrap,
   type Board,
   type BoardRow,
+  type DropReason,
   type GroupId,
   type PsResult,
   type Repo
@@ -98,8 +104,17 @@ function samePath(a: string, b: string): boolean {
   return trim(a) === trim(b)
 }
 
-/** Command id in orca-plugin.json's `contributes.commands`. */
+/** Command ids in orca-plugin.json's `contributes.commands`. */
 export const NEXT_CHAT_COMMAND = 'agents.nextChat'
+export const NEXT_PROJECT_COMMAND = 'agents.nextProject'
+export const PREVIOUS_PROJECT_COMMAND = 'agents.previousProject'
+export const NEXT_CHAT_IN_PROJECT_COMMAND = 'agents.nextChatInProject'
+export const PREVIOUS_CHAT_IN_PROJECT_COMMAND = 'agents.previousChatInProject'
+export const SHOW_PANEL_COMMAND = 'agents.showPanel'
+/** The panel id in orca-plugin.json's `contributes.panels`. */
+const PANEL_ID = 'board'
+/** This plugin's manifest id; its key is `<publisher>.agent-board`, or `local.agent-board` in development. */
+const PLUGIN_ID = 'agent-board'
 /** Status bar item id in orca-plugin.json's `contributes.statusBarItems`. */
 export const STATUS_ITEM = 'next-chat'
 /** How long the status bar shows a shortcut's result before it goes back to its resting label. */
@@ -198,14 +213,20 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
      * judged against what the CLI said). A patch is dropped once the answer has caught up with it
      * (same group, or a state change at least as new) or after PATCH_TTL_MS.
      */
-    function settle(board: Board, now: number): Board {
+    function settle(board: Board, now: number, onDrop?: (reason: DropReason, row: BoardRow) => void): Board {
       for (const [path, at] of removed) if (now - at >= REMOVED_TTL_MS) removed.delete(path)
       for (const [pane, patch] of patches) if (now - patch.at >= PATCH_TTL_MS) patches.delete(pane)
       const gone = pathSet(removed.keys())
       const rows: BoardRow[] = []
       for (const row of board.groups.flatMap((group) => group.rows)) {
-        if (gone.size > 0 && hasPath(gone, row.path)) continue
-        if (idle.size > 0 && hasPath(idle, row.path)) continue
+        if (gone.size > 0 && hasPath(gone, row.path)) {
+          onDrop?.('removed', row)
+          continue
+        }
+        if (idle.size > 0 && hasPath(idle, row.path)) {
+          onDrop?.('no-open-chat', row)
+          continue
+        }
         const patch = row.paneKey ? patches.get(row.paneKey) : undefined
         if (patch && row.paneKey) {
           if (row.group === patch.group || row.since >= patch.since || now - patch.at >= PATCH_TTL_MS) {
@@ -281,6 +302,19 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       resettle()
     }
 
+    /**
+     * Logs which chats a reload left out and why, so a chat missing from the board can be traced
+     * with `orca plugin logs`. Titles are logged only when the list changes, counts every time.
+     */
+    let lastDropped = ''
+    function logDropped(shown: number, dropped: Map<DropReason, string[]>): void {
+      const counts = [...dropped].map(([reason, titles]) => `${reason} ${titles.length}`).join(', ')
+      orca.log(`cli load: ${shown} chats shown${counts ? `; left out: ${counts}` : ''}`)
+      const detail = [...dropped].map(([reason, titles]) => `${reason}: ${titles.map((t) => `"${t}"`).join(', ')}`).join('; ')
+      if (detail !== lastDropped && detail) orca.log(`left out ${detail}`)
+      lastDropped = detail
+    }
+
     function load(statusKey: string, open: Set<string> | null): Promise<Board> {
       if (inflight) return inflight
       // New chats this reload is for; handed back if it fails.
@@ -289,13 +323,18 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       unknownPanes = new Set()
       inflight = (async () => {
         lastLoadAt = clock()
-        orca.log('cli load')
         const [psOut, repoList] = await Promise.all([
           run(['worktree', 'ps', '--limit', PS_LIMIT, '--json']),
           readRepos()
         ])
-        const base = buildBoard(unwrap(parseCli<PsResult>(psOut)), repoList, clock(), open)
-        const settled = settle(base, clock())
+        const dropped = new Map<DropReason, string[]>()
+        const base = buildBoard(unwrap(parseCli<PsResult>(psOut)), repoList, clock(), open, (reason, agent) => {
+          dropped.set(reason, [...(dropped.get(reason) ?? []), titleOf(agent)])
+        })
+        const settled = settle(base, clock(), (reason, row) => {
+          dropped.set(reason, [...(dropped.get(reason) ?? []), row.title])
+        })
+        logDropped(settled.total, dropped)
         // Never older than a board an event already pushed, or panels would ignore it.
         const board = { ...settled, updatedAt: Math.max(settled.updatedAt, (cached?.board.updatedAt ?? 0) + 1) }
         // The status read before this load: if it moved while `ps` ran, the next check reloads.
@@ -353,7 +392,9 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       return load(current?.key ?? '', current?.open ?? null)
     }
 
-    async function open({ worktreeId, workspaceKind, path, hostId }: OpenTarget): Promise<OpenResult> {
+    async function open({ worktreeId, workspaceKind, path, hostId, key }: OpenTarget): Promise<OpenResult> {
+      // A row the person picked: the project shortcuts start from it while its workspace has focus.
+      if (key) lastOpened = key
       const { workspaces } = await orca.host.call('workspace.list')
       const match = workspaces.find(
         (w) => samePath(w.path, path) && (hostId === null || w.hostId === null || w.hostId === hostId)
@@ -382,30 +423,129 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     orca.panels.handle('board.get', (input) => getBoard(input?.force === true))
     orca.panels.handle('board.open', open)
 
+    type Tone = 'neutral' | 'success' | 'warning' | 'danger'
+    type Answer = { answer: string; tone: Tone }
+
+    /**
+     * Registers a shortcut command. Orca drops a keyboard command's return value, so each one shows
+     * its result in the status bar too; a failure becomes a message instead of a dead key. A null
+     * answer means the result is already on screen, so nothing is flashed.
+     */
+    function command(id: string, label: string, act: () => Promise<Answer | null>, failure = 'Could not check your chats'): void {
+      orca.commands.register(id, async () => {
+        const result = await act().catch((error: unknown) => ({
+          answer: `${failure}: ${error instanceof Error ? error.message : String(error)}`,
+          tone: 'danger' as const
+        }))
+        if (!result) return ''
+        orca.log(`${label}: ${result.answer}`)
+        flash(result.answer, result.tone)
+        return result.answer
+      })
+    }
+
+    /** The row last opened from the board, by a shortcut or a click; where the project shortcuts start. */
+    let lastOpened: string | null = null
+
+    /** Opens a row's workspace, tells open panels which chat that is, and words the result. */
+    async function goTo(row: BoardRow, answer: string): Promise<Answer> {
+      lastOpened = row.key
+      const result = await open(row)
+      if (!result.opened) return { answer: result.reason ?? 'Could not open that chat.', tone: 'danger' }
+      try {
+        orca.panels.post('board.focus', { key: row.key, project: row.project })
+      } catch (error) {
+        orca.log(`focus push failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      const tone: Tone = row.group === 'failed' ? 'danger' : row.group === 'needs-you' ? 'warning' : 'success'
+      return { answer, tone }
+    }
+
+    /**
+     * The path of the workspace Orca shows now, or null when none is focused or it cannot be
+     * matched. `workspace.readContext` names it by id only; `workspace.list` gives the path, and a
+     * board row's CLI worktree id is the fallback for a workspace that list does not name the same.
+     */
+    async function focusedPath(): Promise<string | null> {
+      try {
+        const id = (await orca.host.call('workspace.readContext'))?.workspaceId
+        if (!id) return null
+        const { workspaces } = await orca.host.call('workspace.list')
+        const match = workspaces.find((w) => w.id === id)
+        if (match) return match.path
+        return cached?.board.groups.flatMap((g) => g.rows).find((row) => row.worktreeId === id)?.path ?? null
+      } catch (error) {
+        orca.log(`focused workspace unavailable: ${error instanceof Error ? error.message : String(error)}`)
+        return null
+      }
+    }
+
     // Mod+Shift+U by default (orca-plugin.json); rebindable in Orca's keyboard settings. Each press
     // opens the next chat that wants the person, wrapping round, so repeated presses walk the queue.
     let lastVisited: string | null = null
-    orca.commands.register(NEXT_CHAT_COMMAND, async () => {
-      const { answer, tone } = await goToNextChat().catch((error: unknown) => ({
-        answer: `Could not check your chats: ${error instanceof Error ? error.message : String(error)}`,
-        tone: 'danger' as const
-      }))
-      orca.log(`next chat: ${answer}`)
-      flash(answer, tone)
-      return answer
-    })
-
-    type Tone = 'neutral' | 'success' | 'warning' | 'danger'
-
-    async function goToNextChat(): Promise<{ answer: string; tone: Tone }> {
+    command(NEXT_CHAT_COMMAND, 'next chat', async () => {
       const row = nextAttention(attentionQueue(await getBoard(false)), lastVisited)
       if (!row) return { answer: 'No chat needs you right now.', tone: 'neutral' }
       lastVisited = row.key
-      const result = await open(row)
-      if (!result.opened) return { answer: result.reason ?? 'Could not open that chat.', tone: 'danger' }
-      const tone: Tone = row.group === 'failed' ? 'danger' : row.group === 'needs-you' ? 'warning' : 'success'
-      return { answer: `${STATUS_LABELS[row.group]}: ${row.title} (${row.project})`, tone }
+      return goTo(row, `${STATUS_LABELS[row.group]}: ${row.title} (${row.project})`)
+    })
+
+    // Projects in the Projects tab's order (most urgent first), starting from the focused workspace.
+    // Each press opens the next project's most urgent chat, wrapping round.
+    async function goToProject(step: 1 | -1): Promise<Answer> {
+      const projects = projectOrder(await getBoard(false))
+      const current = locate(projects, await focusedPath(), lastOpened)
+      const row = stepProject(projects, current, step)
+      if (!row) return { answer: 'No chats on the board yet.', tone: 'neutral' }
+      const place = row.emoji ? `${row.emoji} ${row.project}` : row.project
+      return goTo(row, `${place}: ${row.title} (${STATUS_LABELS[row.group]})`)
     }
+    command(NEXT_PROJECT_COMMAND, 'next project', () => goToProject(1))
+    command(PREVIOUS_PROJECT_COMMAND, 'previous project', () => goToProject(-1))
+
+    // The chats of the current project, in the order its section lists them, wrapping round.
+    async function goToChatInProject(step: 1 | -1): Promise<Answer> {
+      const projects = projectOrder(await getBoard(false))
+      const current = locate(projects, await focusedPath(), lastOpened)
+      if (!current) return { answer: 'This workspace has no chat on the board.', tone: 'neutral' }
+      const row = stepChat(projects, current, step)
+      if (!row || row.key === current.key) return { answer: `${current.project} has one chat: ${current.title}`, tone: 'neutral' }
+      return goTo(row, `${row.title} (${STATUS_LABELS[row.group]}, ${row.project})`)
+    }
+    command(NEXT_CHAT_IN_PROJECT_COMMAND, 'next chat in project', () => goToChatInProject(1))
+    command(PREVIOUS_CHAT_IN_PROJECT_COMMAND, 'previous chat in project', () => goToChatInProject(-1))
+
+    // Plugins cannot show a sidebar panel through the host API, but the `orca` CLI can. The plugin's
+    // key differs between an installed copy and a development one, so it is looked up once.
+    let pluginKey: string | null = null
+    async function resolvePluginKey(): Promise<string> {
+      if (pluginKey) return pluginKey
+      type Listed = { pluginKey?: string; status?: string; panels?: { id?: string }[] }
+      const { plugins = [] } = unwrap(parseCli<{ plugins?: Listed[] }>(await run(['plugin', 'list', '--json'])))
+      const ours = plugins.filter(
+        (p) => p.pluginKey?.endsWith(`.${PLUGIN_ID}`) && p.panels?.some((panel) => panel.id === PANEL_ID)
+      )
+      const key = (ours.find((p) => p.status === 'running') ?? ours[0])?.pluginKey
+      if (!key) throw new Error('Orca does not list the Agent Board plugin.')
+      pluginKey = key
+      return key
+    }
+    command(
+      SHOW_PANEL_COMMAND,
+      'show panel',
+      async () => {
+        const key = await resolvePluginKey()
+        try {
+          unwrap(parseCli<unknown>(await run(['plugin', 'open', key, '--panel', PANEL_ID, '--json'])))
+        } catch (error) {
+          // The key may be stale (the plugin was reinstalled under another key): look it up again next time.
+          pluginKey = null
+          throw error
+        }
+        return null
+      },
+      'Could not show the Agents panel'
+    )
 
     // Orca drops a keyboard command's return value, so without this a press that finds nothing
     // looks like a dead key. The status bar shows the result briefly, then its resting label.

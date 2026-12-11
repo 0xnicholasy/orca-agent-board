@@ -6,7 +6,11 @@ import {
   createActivate,
   MIN_GAP_MS,
   NEXT_CHAT_COMMAND,
+  NEXT_CHAT_IN_PROJECT_COMMAND,
+  NEXT_PROJECT_COMMAND,
+  PREVIOUS_PROJECT_COMMAND,
   PUSH_DEBOUNCE_MS,
+  SHOW_PANEL_COMMAND,
   REPO_TTL_MS,
   STALE_MS,
   STATUS_ITEM,
@@ -34,7 +38,7 @@ test('board.get builds the board from the CLI and shares one run between quick r
   const worker = await mountWorker({ default: createActivate(fakeCli(calls), () => NOW) }, { host: mockHost() })
   const first = (await worker.request('board.get', {})) as Board
   const second = (await worker.request('board.get', {})) as Board
-  assert.equal(first.total, 5)
+  assert.equal(first.total, 6)
   assert.deepEqual(second, first)
   assert.equal(calls.length, 2)
   assert.deepEqual(calls[0], ['worktree', 'ps', '--limit', '2000', '--json'])
@@ -345,5 +349,112 @@ test('closing the chats of a workspace hides its rows at the next check, before 
   now += MIN_GAP_MS
   const reopened = (await worker.request('board.get', {})) as Board
   assert.ok(groupOfKey(reopened, 'chat-done-new'))
+  await worker.deactivate()
+})
+
+/** A host listing every fixture workspace, with `focused` as the workspace Orca shows. */
+function focusedHost(focused: string | null) {
+  return mockHost({
+    results: {
+      'workspace.list': {
+        workspaces: [
+          { id: 'ws-tools', kind: 'worktree', name: 'sockeye', path: '/w/dev-tools/sockeye', branch: null, hostId: null },
+          { id: 'ws-web', kind: 'worktree', name: 'dev', path: '/w/frontend/stickleback', branch: 'dev', hostId: null },
+          { id: 'ws-yt', kind: 'folder', name: 'main', path: '/w/youtube', branch: null, hostId: null }
+        ],
+        truncated: false
+      },
+      'workspace.readContext': focused ? { workspaceId: focused, branch: '', displayName: '', terminals: [] } : null,
+      'workspace.open': { opened: true },
+      'agents.list': oneChat
+    }
+  })
+}
+
+test('the project shortcuts step from the focused workspace to the next and previous project', async () => {
+  const host = focusedHost('ws-web')
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host })
+  // Projects tab order: dev-tools, webapp-frontend, youtube. The focused workspace is webapp-frontend.
+  assert.match(String(await worker.command(NEXT_PROJECT_COMMAND)), /^youtube: Research YouTube Shorts trends/)
+  assert.match(String(await worker.command(PREVIOUS_PROJECT_COMMAND)), /^🛠️ dev-tools: Claude API request/)
+  assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'ws-yt' }, { workspaceId: 'ws-tools' }])
+  assert.deepEqual(
+    worker.posts.filter((p) => p.event === 'board.focus').map((p) => p.payload),
+    [
+      { key: 'chat-done-new', project: 'youtube' },
+      { key: 'chat-needs', project: 'dev-tools' }
+    ]
+  )
+  await worker.deactivate()
+})
+
+test('the next-chat-in-project shortcut walks the focused project, and says when it has one chat', async () => {
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host: focusedHost('ws-web') })
+  assert.match(String(await worker.command(NEXT_CHAT_IN_PROJECT_COMMAND)), /^Landing page redesign/)
+  // The chat just opened is in the focused workspace, so the next press starts from it.
+  assert.match(String(await worker.command(NEXT_CHAT_IN_PROJECT_COMMAND)), /^Fix flaky checkout tests/)
+  await worker.deactivate()
+  // dev-tools with only its waiting chat.
+  const oneChatCli: CliRunner = async (args) =>
+    args[0] === 'worktree' && args[1] === 'ps'
+      ? cliJson({
+          worktrees: (ps.worktrees ?? []).map((w) => ({
+            ...w,
+            agents: (w.agents ?? []).filter((a) => a.orcaSessionId !== 'chat-hidden')
+          }))
+        })
+      : fakeCli([])(args)
+  const single = await mountWorker({ default: createActivate(oneChatCli, () => NOW) }, { host: focusedHost('ws-tools') })
+  assert.match(String(await single.command(NEXT_CHAT_IN_PROJECT_COMMAND)), /^dev-tools has one chat/)
+  await single.deactivate()
+})
+
+test('with no focused workspace, next project starts at the most urgent project', async () => {
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host: focusedHost(null) })
+  assert.match(String(await worker.command(NEXT_PROJECT_COMMAND)), /dev-tools: /)
+  await worker.deactivate()
+})
+
+test('the show-panel shortcut opens the Agents panel under the key Orca lists for this plugin', async () => {
+  const calls: string[][] = []
+  const base = fakeCli(calls)
+  const cli: CliRunner = async (args) => {
+    if (args[0] === 'plugin' && args[1] === 'list') {
+      calls.push(args)
+      return cliJson({
+        plugins: [
+          { pluginKey: 'someone.agent-board-extra', status: 'running', panels: [{ id: 'board' }] },
+          { pluginKey: 'local.agent-board', status: 'running', panels: [{ id: 'board' }] }
+        ]
+      })
+    }
+    if (args[0] === 'plugin' && args[1] === 'open') {
+      calls.push(args)
+      return cliJson({ opened: true })
+    }
+    return base(args)
+  }
+  const host = mockHost()
+  const worker = await mountWorker({ default: createActivate(cli, () => NOW) }, { host })
+  await worker.command(SHOW_PANEL_COMMAND)
+  await worker.command(SHOW_PANEL_COMMAND)
+  assert.deepEqual(
+    calls.filter((args) => args[0] === 'plugin'),
+    [
+      ['plugin', 'list', '--json'],
+      ['plugin', 'open', 'local.agent-board', '--panel', 'board', '--json'],
+      ['plugin', 'open', 'local.agent-board', '--panel', 'board', '--json']
+    ]
+  )
+  // A press that worked flashes nothing: the panel itself is the answer.
+  assert.equal(host.callsOf('statusBar.update').length, 0)
+  await worker.deactivate()
+})
+
+test('each reload logs the chats it left out and why, so a missing chat can be traced', async () => {
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host: mockHost() })
+  await worker.request('board.get', {})
+  assert.ok(worker.logs.some((line) => line.includes('6 chats shown; left out: archived 1')), worker.logs.join('\n'))
+  assert.ok(worker.logs.some((line) => line.includes('left out archived: "Untitled chat"')), worker.logs.join('\n'))
   await worker.deactivate()
 })

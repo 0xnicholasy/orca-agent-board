@@ -1,5 +1,23 @@
 import { assert, test } from 'orca/testing'
-import { ageLabel, attentionQueue, buildBoard, byProject, groupOfEvent, nextAttention, pathSet, titleOf, unwrap } from './board'
+import {
+  ageLabel,
+  attentionQueue,
+  buildBoard,
+  byProject,
+  groupOfEvent,
+  locate,
+  nextAttention,
+  pathSet,
+  projectOrder,
+  stepAround,
+  stepChat,
+  stepProject,
+  titleOf,
+  unwrap,
+  type DropReason,
+  type PsAgent,
+  type PsResult
+} from './board'
 import { NOW, ps, repos } from './fixtures'
 
 const board = buildBoard(ps, repos, NOW)
@@ -10,15 +28,16 @@ test('groups chats by what needs attention, newest first', () => {
     'needs-you': ['chat-needs'],
     failed: ['chat-failed'],
     working: ['chat-working'],
-    done: ['chat-done-new', 'chat-done-old']
+    done: ['chat-done-new', 'chat-done-old', 'chat-hidden']
   })
-  assert.equal(board.total, 5)
+  assert.equal(board.total, 6)
 })
 
-test('skips archived workspaces and chats cleared from activity', () => {
+test('skips archived workspaces, and keeps open chats the desktop activity list leaves out', () => {
   const keys = board.groups.flatMap((g) => g.rows.map((r) => r.key))
   assert.ok(!keys.includes('chat-archived'))
-  assert.ok(!keys.includes('chat-hidden'))
+  // Orca marks most open chats `listed: false`, including chats started from the phone.
+  assert.ok(keys.includes('chat-hidden'))
 })
 
 test('titles come from the chat name, else the first prompt line', () => {
@@ -64,7 +83,7 @@ test('project view rolls each project up to its most urgent chat and lists urgen
   const projects = byProject(board.groups.flatMap((g) => g.rows))
   const summary = projects.map((p) => [p.project, p.status, p.rows.map((r) => r.key)])
   assert.deepEqual(summary, [
-    ['dev-tools', 'needs-you', ['chat-needs']],
+    ['dev-tools', 'needs-you', ['chat-needs', 'chat-hidden']],
     ['webapp-frontend', 'failed', ['chat-failed', 'chat-working']],
     ['youtube', 'done', ['chat-done-new', 'chat-done-old']]
   ])
@@ -107,8 +126,8 @@ test('the next-chat shortcut visits needs-you, then failed, then unread, and wra
 test('leaves out chats of workspaces Orca no longer lists, and keeps all when the list is unknown', () => {
   const open = pathSet(['/w/frontend/stickleback/', '/w/dev-tools/sockeye'])
   const keys = buildBoard(ps, repos, NOW, open).groups.flatMap((g) => g.rows.map((r) => r.key))
-  assert.deepEqual(keys.sort(), ['chat-failed', 'chat-needs', 'chat-working'])
-  assert.equal(buildBoard(ps, repos, NOW, null).total, 5)
+  assert.deepEqual(keys.sort(), ['chat-failed', 'chat-hidden', 'chat-needs', 'chat-working'])
+  assert.equal(buildBoard(ps, repos, NOW, null).total, 6)
 })
 
 test('an agent status event maps to the same groups as the CLI', () => {
@@ -117,4 +136,89 @@ test('an agent status event maps to the same groups as the CLI', () => {
   assert.equal(groupOfEvent('blocked'), 'needs-you')
   assert.equal(groupOfEvent('done', 'interruption'), 'failed')
   assert.equal(groupOfEvent('done', 'success'), 'done')
+})
+
+/** The fixture with one more chat in the dev-tools workspace. */
+function withChat(agent: PsAgent): PsResult {
+  return {
+    worktrees: (ps.worktrees ?? []).map((w) =>
+      w.worktreeId === 'repo-tools::/w/dev-tools/sockeye' ? { ...w, agents: [...(w.agents ?? []), agent] } : w
+    )
+  }
+}
+
+test('keeps an unlisted chat whatever its status, and queues it when it wants you', () => {
+  const cases: [string, PsAgent, string][] = [
+    ['working', { state: 'working', activity: { listed: false } }, 'working'],
+    ['waiting', { state: 'waiting', activity: { listed: false } }, 'needs-you'],
+    ['interrupted', { state: 'done', mainAgent: { state: 'done', outcome: 'interruption' }, activity: { listed: false } }, 'failed'],
+    ['done, read', { state: 'done', activity: { listed: false } }, 'done']
+  ]
+  for (const [name, agent, group] of cases) {
+    const built = buildBoard(withChat({ ...agent, orcaSessionId: 'chat-phone' }), repos, NOW)
+    assert.equal(built.groups.find((g) => g.rows.some((r) => r.key === 'chat-phone'))?.id, group, name)
+  }
+})
+
+test('reports every chat it leaves out, with the reason', () => {
+  const dropped: [DropReason, string][] = []
+  const input = withChat({ orcaSessionId: 'chat-working', state: 'working', conversationName: 'Same pane again' })
+  buildBoard(input, repos, NOW, pathSet(['/w/frontend/stickleback', '/w/dev-tools/sockeye']), (reason, agent) => {
+    dropped.push([reason, titleOf(agent)])
+  })
+  assert.deepEqual(dropped.sort(), [
+    ['archived', 'Untitled chat'],
+    ['closed-workspace', 'Research YouTube Shorts trends'],
+    ['closed-workspace', 'Write video script outline'],
+    ['duplicate', 'Same pane again']
+  ].sort() as [DropReason, string][])
+})
+
+test('stepping wraps round both ends and starts at the matching end with nothing current', () => {
+  const items = ['a', 'b', 'c']
+  assert.deepEqual(
+    [stepAround(items, 0, 1), stepAround(items, 2, 1), stepAround(items, 0, -1), stepAround(items, -1, 1), stepAround(items, -1, -1)],
+    ['b', 'a', 'c', 'a', 'c']
+  )
+  assert.equal(stepAround([], 0, 1), null)
+})
+
+test('project shortcuts step through projects in the Projects tab order from the focused workspace', () => {
+  const projects = projectOrder(board)
+  assert.deepEqual(projects.map((p) => p.project), ['dev-tools', 'webapp-frontend', 'youtube'])
+  // The focused workspace picks the current chat: its most urgent one.
+  const here = locate(projects, '/w/frontend/stickleback/', null)
+  assert.equal(here?.key, 'chat-failed')
+  assert.equal(stepProject(projects, here, 1)?.key, 'chat-done-new')
+  assert.equal(stepProject(projects, here, -1)?.key, 'chat-needs')
+  // From the last project, next wraps to the first.
+  assert.equal(stepProject(projects, locate(projects, '/w/youtube', null), 1)?.key, 'chat-needs')
+  // A workspace with no chat on the board: next starts at the top, previous at the bottom.
+  const nowhere = locate(projects, '/w/elsewhere', null)
+  assert.equal(nowhere, null)
+  assert.equal(stepProject(projects, nowhere, 1)?.key, 'chat-needs')
+  assert.equal(stepProject(projects, nowhere, -1)?.key, 'chat-done-new')
+})
+
+test('the chat last opened from the board stays current only while its workspace has focus', () => {
+  const projects = projectOrder(board)
+  assert.equal(locate(projects, '/w/frontend/stickleback', 'chat-working')?.key, 'chat-working')
+  // The person moved to another workspace by hand: that workspace wins.
+  assert.equal(locate(projects, '/w/youtube', 'chat-working')?.key, 'chat-done-new')
+  // No focused workspace known: the last opened chat is used.
+  assert.equal(locate(projects, null, 'chat-working')?.key, 'chat-working')
+  assert.equal(locate(projects, null, 'chat-gone'), null)
+})
+
+test('chat-in-project shortcuts walk the current project only, wrapping round', () => {
+  const projects = projectOrder(board)
+  const failed = locate(projects, '/w/frontend/stickleback', null)
+  assert.equal(stepChat(projects, failed, 1)?.key, 'chat-working')
+  assert.equal(stepChat(projects, failed, -1)?.key, 'chat-working')
+  const working = locate(projects, '/w/frontend/stickleback', 'chat-working')
+  assert.equal(stepChat(projects, working, 1)?.key, 'chat-failed')
+  // A project with one chat steps back onto it; no current chat gives nothing.
+  const one = projects.map((p) => (p.project === 'dev-tools' ? { ...p, rows: p.rows.slice(0, 1) } : p))
+  assert.equal(stepChat(one, locate(one, '/w/dev-tools/sockeye', null), 1)?.key, 'chat-needs')
+  assert.equal(stepChat(projects, null, 1), null)
 })

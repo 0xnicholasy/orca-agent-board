@@ -15,6 +15,7 @@ import {
   plugin,
   read,
   Row,
+  Select,
   set,
   Skeleton,
   Stack,
@@ -62,6 +63,12 @@ const expanded = atom<Record<string, boolean>>({})
 const collapsed = atom<Record<string, boolean>>('collapsed', {}, { persist: 'plugin' })
 export type GroupBy = 'project' | 'status'
 const groupBy = atom<GroupBy>('groupBy', 'project', { persist: 'plugin' })
+/** The one project the panel shows, or '' for every project; remembered across restarts. */
+const scope = atom('scope', '', { persist: 'plugin' })
+/** The picker's value for every project: Orca's Select refuses an empty option value. */
+const ALL_PROJECTS = '*'
+/** The chat last opened from the board (a click or a shortcut); its row is marked. */
+const current = atom<string | null>(null)
 
 const GROUP_TONE: Record<GroupId, 'warning' | 'danger' | 'accent' | 'neutral'> = {
   'needs-you': 'warning',
@@ -107,17 +114,30 @@ export async function refresh(force = false): Promise<void> {
 }
 
 async function openRow(row: BoardRow): Promise<void> {
+  set(current, row.key)
   try {
     const answer = await plugin.request('board.open', {
       worktreeId: row.worktreeId,
       workspaceKind: row.workspaceKind,
       path: row.path,
-      hostId: row.hostId
+      hostId: row.hostId,
+      key: row.key
     })
     set(error, answer.opened ? null : (answer.reason ?? 'Could not open that workspace.'))
   } catch (reason) {
     set(error, `Could not open that workspace: ${message(reason)}`)
   }
+}
+
+/**
+ * A shortcut opened a chat: mark it, open its project's section, and when the panel shows one
+ * project, switch to that chat's project so the panel follows the keyboard.
+ */
+export function focus({ key, project }: { key: string; project: string }): void {
+  if (closed?.aborted) return
+  set(current, key)
+  update(collapsed, (state) => (state[`project:${project}`] ? { ...state, [`project:${project}`]: false } : state))
+  if (read(scope) !== '' && read(scope) !== project) set(scope, project)
 }
 
 export function matches(row: BoardRow, text: string): boolean {
@@ -145,6 +165,7 @@ export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(on('workspace.removed', soon))
   // The worker pushes the board the moment an agent changes status, without a CLI run.
   ctx.subscriptions.push(plugin.on('board.changed', accept))
+  ctx.subscriptions.push(plugin.on('board.focus', focus))
   let wasVisible = read(ctx.visible)
   let lastPoll = Date.now()
   const timer = setInterval(() => {
@@ -191,7 +212,7 @@ function RowView({ row, inProject = false }: { row: BoardRow; inProject?: boolea
   // Inside a project card the row carries its own status, since rows of every status sit together.
   const status = inProject && row.group !== 'done' ? row.group : null
   return (
-    <ListItem onPress={() => openRow(row)}>
+    <ListItem current={read(current) === row.key} onPress={() => openRow(row)}>
       <Stack gap="none">
         <Row justify="between" gap="sm">
           <Text weight={row.unread ? 'semibold' : 'medium'} truncate>
@@ -273,12 +294,18 @@ function ProjectView({ group }: { group: ProjectGroup }) {
 }
 
 export default function Panel() {
-  const current = read(board)
+  const data = read(board)
   const problem = read(error)
   const text = read(query)
   const mode = read(groupBy)
-  const groups = (current?.groups ?? [])
-    .map((group) => ({ group, rows: group.rows.filter((row) => matches(row, text)) }))
+  // Every project on the board, for the picker; a remembered project that is gone shows them all.
+  const allProjects = byProject((data?.groups ?? []).flatMap((group) => group.rows))
+  const only = allProjects.some((group) => group.project === read(scope)) ? read(scope) : ''
+  const groups = (data?.groups ?? [])
+    .map((group) => ({
+      group,
+      rows: group.rows.filter((row) => (only === '' || row.project === only) && matches(row, text))
+    }))
     .filter(({ rows }) => rows.length > 0)
   const projects = byProject(groups.flatMap(({ rows }) => rows))
 
@@ -295,20 +322,36 @@ export default function Panel() {
         />
         <IconButton icon="refresh" label="Refresh" onPress={() => refresh(true)} />
       </Row>
+      {allProjects.length > 1 ? (
+        <Select
+          label="Project"
+          labelHidden
+          value={only || ALL_PROJECTS}
+          options={[
+            { value: ALL_PROJECTS, label: 'All projects' },
+            // Alphabetical, so a project keeps its place in the list as statuses change.
+            ...[...allProjects].sort((a, b) => a.project.localeCompare(b.project)).map((group) => ({
+              value: group.project,
+              label: group.emoji ? `${group.emoji}  ${group.project}` : group.project
+            }))
+          ]}
+          onChange={(value) => set(scope, value === ALL_PROJECTS ? '' : value)}
+        />
+      ) : null}
       {problem ? (
         <Callout tone="danger" title="Agent board">
           {problem}
         </Callout>
       ) : null}
-      {current?.truncated || (current?.missingHosts?.length ?? 0) > 0 ? (
+      {data?.truncated || (data?.missingHosts?.length ?? 0) > 0 ? (
         <Callout tone="warning" title="Some chats are missing">
-          {current?.truncated
+          {data?.truncated
             ? "Orca cut its workspace list short, so older chats are not shown."
-            : `Chats on ${current?.missingHosts?.join(', ')} are not shown: Orca's CLI does not reach them from here.`}
+            : `Chats on ${data?.missingHosts?.join(', ')} are not shown: Orca's CLI does not reach them from here.`}
         </Callout>
       ) : null}
-      {current === null && !problem ? <Skeleton lines={6} label="Loading chats" /> : null}
-      {current !== null && groups.length === 0 ? (
+      {data === null && !problem ? <Skeleton lines={6} label="Loading chats" /> : null}
+      {data !== null && groups.length === 0 ? (
         <EmptyState
           icon="agent"
           title={text ? 'No chats match' : 'No chats yet'}

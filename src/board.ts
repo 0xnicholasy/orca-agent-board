@@ -195,11 +195,25 @@ export function groupRows(rows: BoardRow[]): BoardGroup[] {
 }
 
 /**
+ * Why a chat is left off the board. `buildBoard` gives the first four; the worker adds `removed`
+ * (its workspace was just closed) and `no-open-chat` (Orca's agent list for its workspace is empty).
+ * The worker logs a count of each after every reload.
+ */
+export type DropReason = 'archived' | 'closed-workspace' | 'no-id' | 'duplicate' | 'removed' | 'no-open-chat'
+
+/**
  * `open` is the set of workspace paths Orca lists right now (`workspace.list`); a worktree the CLI
  * still reports but Orca no longer lists is a closed workspace, so its chats are left out. Null
- * when that list is unavailable or cut short: then nothing is left out.
+ * when that list is unavailable or cut short: then nothing is left out. `onDrop` hears every chat
+ * left out and why, so a missing chat can be traced in the plugin log.
  */
-export function buildBoard(ps: PsResult, repos: Repo[], now: number, open: ReadonlySet<string> | null = null): Board {
+export function buildBoard(
+  ps: PsResult,
+  repos: Repo[],
+  now: number,
+  open: ReadonlySet<string> | null = null,
+  onDrop?: (reason: DropReason, agent: PsAgent) => void
+): Board {
   const repoById = new Map<string, Repo>()
   for (const repo of repos) if (repo.id) repoById.set(repo.id, repo)
 
@@ -207,15 +221,27 @@ export function buildBoard(ps: PsResult, repos: Repo[], now: number, open: Reado
   const seen = new Set<string>()
 
   for (const worktree of ps.worktrees ?? []) {
-    if (worktree.isArchived) continue
-    if (open && !hasPath(open, worktree.path ?? '')) continue
+    const skip = worktree.isArchived
+      ? 'archived'
+      : open && !hasPath(open, worktree.path ?? '')
+        ? 'closed-workspace'
+        : null
+    if (skip) {
+      for (const agent of worktree.agents ?? []) onDrop?.(skip, agent)
+      continue
+    }
     const repo = worktree.repoId ? repoById.get(worktree.repoId) : undefined
     const project = repo?.displayName || worktree.repo || 'Other'
     const emoji = repo?.repoIcon?.type === 'emoji' ? (repo.repoIcon.emoji ?? '') : ''
     for (const agent of worktree.agents ?? []) {
-      if (agent.activity && agent.activity.listed === false) continue
+      // `activity.listed` is not a filter: Orca's CLI reports open chats only, and it marks most of
+      // them unlisted (every chat the desktop activity feed no longer shows, and chats started from
+      // the phone), so filtering on it hid most open chats.
       const key = agent.orcaSessionId || agent.paneKey
-      if (!key || seen.has(key)) continue
+      if (!key || seen.has(key)) {
+        onDrop?.(key ? 'duplicate' : 'no-id', agent)
+        continue
+      }
       seen.add(key)
       rows.push({
         key,
@@ -317,7 +343,53 @@ export function attentionQueue(board: Board): BoardRow[] {
 
 /** The chat after `lastKey` in the queue, wrapping round; the first one when `lastKey` is gone. */
 export function nextAttention(queue: BoardRow[], lastKey: string | null): BoardRow | null {
-  if (queue.length === 0) return null
-  const at = lastKey === null ? -1 : queue.findIndex((row) => row.key === lastKey)
-  return queue[(at + 1) % queue.length] ?? null
+  return stepAround(queue, lastKey === null ? -1 : queue.findIndex((row) => row.key === lastKey), 1)
+}
+
+/**
+ * The item `step` places from index `at`, wrapping round both ends. When `at` is -1 (nothing
+ * current) a step forward lands on the first item and a step back on the last.
+ */
+export function stepAround<T>(items: readonly T[], at: number, step: 1 | -1): T | null {
+  const n = items.length
+  if (n === 0) return null
+  if (at < 0) return items[step > 0 ? 0 : n - 1] ?? null
+  return items[(((at + step) % n) + n) % n] ?? null
+}
+
+/** Projects in the order the panel's Projects tab lists them: most urgent first. */
+export function projectOrder(board: Board): ProjectGroup[] {
+  return byProject(board.groups.flatMap((group) => group.rows))
+}
+
+/**
+ * The chat the person is on now, for the project shortcuts: the one they last went to with a
+ * shortcut or a click while it is still in the focused workspace, else the most urgent chat of the
+ * focused workspace (`focusedPath`). Null when the focused workspace has no chat on the board.
+ */
+export function locate(projects: ProjectGroup[], focusedPath: string | null, lastKey: string | null): BoardRow | null {
+  const rows = projects.flatMap((project) => project.rows)
+  const inFocus = (row: BoardRow) => focusedPath !== null && hasPath(pathSet([focusedPath]), row.path)
+  const last = lastKey === null ? undefined : rows.find((row) => row.key === lastKey)
+  if (last && (focusedPath === null || inFocus(last))) return last
+  return rows.find(inFocus) ?? null
+}
+
+/**
+ * Where the next- and previous-project shortcuts go: the most urgent chat of the project `step`
+ * places from the current one, wrapping round. With no current project, forward starts at the top.
+ */
+export function stepProject(projects: ProjectGroup[], current: BoardRow | null, step: 1 | -1): BoardRow | null {
+  const at = current === null ? -1 : projects.findIndex((project) => project.project === current.project)
+  return stepAround(projects, at, step)?.rows[0] ?? null
+}
+
+/**
+ * Where the next- and previous-chat-in-project shortcuts go: the chat `step` places from the
+ * current one inside its project, wrapping round. Null with no current project.
+ */
+export function stepChat(projects: ProjectGroup[], current: BoardRow | null, step: 1 | -1): BoardRow | null {
+  if (current === null) return null
+  const rows = projects.find((project) => project.project === current.project)?.rows ?? []
+  return stepAround(rows, rows.findIndex((row) => row.key === current.key), step)
 }

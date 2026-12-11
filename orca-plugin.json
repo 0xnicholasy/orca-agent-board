@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "agent-board",
   "name": "Agent Board",
-  "version": "0.1.0",
-  "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Cmd/Ctrl+Shift+U jumps to the next chat that needs you.",
+  "version": "0.2.0",
+  "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Keyboard shortcuts jump to the next chat that needs you and step between projects.",
   "author": {
     "name": "0xnicholasy",
     "url": "https://github.com/0xnicholasy"
@@ -47,12 +47,52 @@
       {
         "id": "agents.nextChat",
         "title": "Agents: Go to Next Chat That Needs You"
+      },
+      {
+        "id": "agents.nextProject",
+        "title": "Agents: Go to Next Project"
+      },
+      {
+        "id": "agents.previousProject",
+        "title": "Agents: Go to Previous Project"
+      },
+      {
+        "id": "agents.nextChatInProject",
+        "title": "Agents: Go to Next Chat in This Project"
+      },
+      {
+        "id": "agents.previousChatInProject",
+        "title": "Agents: Go to Previous Chat in This Project"
+      },
+      {
+        "id": "agents.showPanel",
+        "title": "Agents: Show the Agents Panel"
       }
     ],
     "keybindings": [
       {
         "command": "agents.nextChat",
         "key": "Mod+Shift+U"
+      },
+      {
+        "command": "agents.nextProject",
+        "key": "Mod+Alt+]"
+      },
+      {
+        "command": "agents.previousProject",
+        "key": "Mod+Alt+["
+      },
+      {
+        "command": "agents.nextChatInProject",
+        "key": "Mod+Alt+."
+      },
+      {
+        "command": "agents.previousChatInProject",
+        "key": "Mod+Alt+,"
+      },
+      {
+        "command": "agents.showPanel",
+        "key": "Mod+Shift+J"
       }
     ],
     "statusBarItems": [

@@ -27,11 +27,11 @@ test('shows each group with chat titles and project names, and opens a row', asy
 
   // Status view: the phone app's grouping, with the project on each row.
   await view.select({ type: 'Tabs' }, 'status')
-  for (const label of ['Needs you  1', 'Failed  1', 'Working  1', 'Done  2']) assert.ok(section(label), label)
+  for (const label of ['Needs you  1', 'Failed  1', 'Working  1', 'Done  3']) assert.ok(section(label), label)
   assert.ok(view.find({ text: /^🖥️ webapp-frontend · dev · (now|\d+[mhd])$/ }))
 
   await view.press({ type: 'ListItem', testId: 'chat-working' })
-  assert.deepEqual(opened, [{ worktreeId: 'repo-web::/w/frontend/stickleback', workspaceKind: 'git', path: '/w/frontend/stickleback', hostId: null }])
+  assert.deepEqual(opened, [{ worktreeId: 'repo-web::/w/frontend/stickleback', workspaceKind: 'git', path: '/w/frontend/stickleback', hostId: null, key: 'chat-working' }])
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
   assert.deepEqual(view.warnings, [])
@@ -70,6 +70,45 @@ test('warns when Orca cut the list short instead of silently dropping chats', as
   const view = await mount(panel, { host })
   try {
     assert.ok(view.find({ type: 'Callout', text: /cut its workspace list short/ }), view.summary().join('\n'))
+  } finally {
+    await view.unmount()
+  }
+})
+
+test('the project picker narrows the board to one project and is remembered', async () => {
+  const host = mockHost({ requests: { 'board.get': () => board } })
+  const view = await mount(panel, { host })
+  try {
+    await view.select({ type: 'Select', label: 'Project' }, 'youtube')
+    assert.ok(view.find({ text: 'Research YouTube Shorts trends' }), view.summary().join('\n'))
+    assert.equal(view.find({ text: 'Landing page redesign' }), null)
+    assert.equal(view.persisted.plugin.scope, 'youtube')
+    await view.select({ type: 'Select', label: 'Project' }, '*')
+    assert.ok(view.find({ text: 'Landing page redesign' }))
+  } finally {
+    await view.unmount()
+  }
+})
+
+test('a remembered project that has no chats any more shows every project', async () => {
+  const host = mockHost({ requests: { 'board.get': () => board } })
+  const view = await mount(panel, { host, persisted: { plugin: { scope: 'gone-project' } } })
+  try {
+    assert.ok(view.find({ text: 'Landing page redesign' }), view.summary().join('\n'))
+    assert.ok(view.find({ text: 'Research YouTube Shorts trends' }))
+  } finally {
+    await view.unmount()
+  }
+})
+
+test('a shortcut that opens a chat marks its row and moves a one-project view to its project', async () => {
+  const host = mockHost({ requests: { 'board.get': () => board } })
+  const view = await mount(panel, { host, persisted: { plugin: { scope: 'youtube' } } })
+  try {
+    await view.post('board.focus', { key: 'chat-working', project: 'webapp-frontend' })
+    assert.equal(view.persisted.plugin.scope, 'webapp-frontend')
+    assert.equal(view.find({ testId: 'chat-working' })?.props.current, true, view.summary().join('\n'))
+    assert.equal(view.find({ text: 'Research YouTube Shorts trends' }), null)
   } finally {
     await view.unmount()
   }

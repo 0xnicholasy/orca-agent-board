@@ -64,7 +64,8 @@ export const ps: PsResult = {
           orcaSessionId: 'chat-hidden',
           state: 'done',
           conversationName: 'Cleared from activity',
-          activity: { listed: false, status: 'done' }
+          // The shape Orca's CLI gives a chat its desktop activity feed has no entry for: no status.
+          activity: { listed: false }
         }
       ]
     },
