@@ -152,3 +152,17 @@ test('the project picker numbers projects as their Cmd+Alt shortcuts', async () 
     await view.unmount()
   }
 })
+
+test('a search that shows only finished chats of a busy project offers no Close button', async () => {
+  const host = mockHost({ requests: { 'board.get': () => board } })
+  const view = await mount(panel, { host })
+  try {
+    // webapp-frontend has a working and a failed chat; this search leaves only the failed one,
+    // and dev-tools only its finished chat.
+    await view.type({ label: 'Search chats' }, 'Cleared from activity')
+    assert.ok(view.find({ text: 'Cleared from activity' }), view.summary().join('\n'))
+    assert.equal(view.find({ type: 'Button', text: 'Close' }), null)
+  } finally {
+    await view.unmount()
+  }
+})

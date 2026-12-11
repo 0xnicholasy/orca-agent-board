@@ -12,6 +12,7 @@ import {
   hideDismissed,
   locate,
   nextAttention,
+  parseDismissals,
   pathSet,
   parseCli,
   projectOrder,
@@ -262,7 +263,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     const dismissedReady = orca.host
       .call('storage.get', { key: DISMISSED_KEY })
       .then(({ value }) => {
-        if (value && typeof value === 'object' && !Array.isArray(value)) dismissed = value as Dismissals
+        dismissed = parseDismissals(value)
       })
       .catch((error: unknown) => {
         orca.log(`closed projects unavailable: ${error instanceof Error ? error.message : String(error)}`)

@@ -48,7 +48,7 @@ project, workspace or reply.
 | -- | -- |
 | `Cmd+Shift+U` (`Ctrl+Shift+U` on Windows and Linux) | Open the next chat that needs you: Needs you first, then Failed, then finished but unread. Press again for the one after; it wraps round. Works with the panel closed. The result shows for 4 seconds in the status bar's **Agents** item (also clickable), including "No chat needs you right now." when the queue is empty. |
 | `Cmd+Alt+]` / `Cmd+Alt+[` | Next / previous project, in the Projects tab's order (most urgent first). Starts from the workspace Orca shows now and opens that project's most urgent chat; wraps round. |
-| `Cmd+Alt+1` … `Cmd+Alt+9` | Go straight to project 1 to 9, numbered as the **Project** picker lists them (alphabetical, so a number stays put). Opens that project's most urgent chat. |
+| `Cmd+Alt+1` … `Cmd+Alt+9` | Go straight to project 1 to 9, numbered as the **Project** picker lists them (alphabetical, so a number changes only when a project is added, closed or gone). Opens that project's most urgent chat. |
 | `Cmd+Alt+.` / `Cmd+Alt+,` | Next / previous chat in the current project, wrapping round. A terminal agent's own pane gets focus. Orca gives plugins no way to select a native chat tab, so for two native chats in the same workspace the status bar names the chat and says to pick it in Orca's chat tabs. |
 | `Cmd+Shift+J` | Show the Agents panel in the right sidebar. |
 | `Tab`, `Enter` | Move between rows and section headers in the panel; Enter opens a chat or folds a section. |

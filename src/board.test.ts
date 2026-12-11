@@ -4,6 +4,7 @@ import {
   ageLabel,
   dismiss,
   hideDismissed,
+  parseDismissals,
   attentionQueue,
   buildBoard,
   byProject,
@@ -247,10 +248,22 @@ test('closing a finished project hides it until one of its chats changes or a ne
   // A new chat in the project brings it back.
   const extra = { ...rows.find((row) => row.key === 'chat-done-new')!, key: 'chat-new' }
   assert.deepEqual(hideDismissed([...rows, extra], closed).closed, [])
-  // A closed project with no chats left is forgotten.
-  assert.deepEqual(hideDismissed(rows.filter((row) => row.project !== 'youtube'), closed).live, {})
+  // A closed project missing from one board (its workspace briefly unlisted) stays closed.
+  const absent = hideDismissed(rows.filter((row) => row.project !== 'youtube'), closed)
+  assert.deepEqual(Object.keys(absent.live), ['youtube'])
+  assert.deepEqual(absent.closed, [])
+  assert.deepEqual(hideDismissed(rows, absent.live).closed, ['youtube'])
 })
 
 test('project numbers follow alphabetical order, as the picker lists them', () => {
   assert.deepEqual(alphabetical(projectOrder(board)).map((p) => p.project), ['dev-tools', 'webapp-frontend', 'youtube'])
+})
+
+test('closed projects read back from storage keep only well-formed entries', () => {
+  assert.deepEqual(
+    parseDismissals({ ok: { at: 5, keys: ['a'] }, noKeys: { at: 5 }, badKey: { at: 5, keys: [1] }, junk: 'x' }),
+    { ok: { at: 5, keys: ['a'] } }
+  )
+  assert.deepEqual(parseDismissals(null), {})
+  assert.deepEqual(parseDismissals(['x']), {})
 })

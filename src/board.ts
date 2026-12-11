@@ -420,14 +420,30 @@ export function hideDismissed(rows: BoardRow[], dismissed: Dismissals): { rows: 
   const live: Dismissals = {}
   for (const [project, entry] of Object.entries(dismissed)) {
     const own = byName.get(project)
-    // A project with no chats left has nothing to hide; forget it.
-    if (own && stillDismissed(own, entry)) live[project] = entry
+    // A project missing from this board (its workspace briefly unlisted, a paired host out of
+    // reach) stays closed: a new chat in it is still caught by the `keys` check when it returns.
+    if (!own || stillDismissed(own, entry)) live[project] = entry
   }
   return {
     rows: rows.filter((row) => !(row.project in live)),
-    closed: Object.keys(live).sort((a, b) => a.localeCompare(b)),
+    closed: Object.keys(live)
+      .filter((project) => byName.has(project))
+      .sort((a, b) => a.localeCompare(b)),
     live
   }
+}
+
+/** Reads closed projects back from storage, keeping only well-formed entries. */
+export function parseDismissals(value: unknown): Dismissals {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const out: Dismissals = {}
+  for (const [project, entry] of Object.entries(value as Record<string, unknown>)) {
+    const { at, keys } = (entry ?? {}) as { at?: unknown; keys?: unknown }
+    if (typeof at === 'number' && Array.isArray(keys) && keys.every((key) => typeof key === 'string')) {
+      out[project] = { at, keys: keys as string[] }
+    }
+  }
+  return out
 }
 
 /** Closes each named project whose chats are all finished; others are left as they are. */

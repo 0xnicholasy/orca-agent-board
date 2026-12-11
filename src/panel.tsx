@@ -298,7 +298,7 @@ function ShowMore({ id, hidden, open }: { id: string; hidden: number; open: bool
  * One Orca collapsible section per project: the project's emoji and name, a count per status
  * underneath, and its chats inside. Collapsing is remembered, like Orca's own project groups.
  */
-function ProjectView({ group }: { group: ProjectGroup }) {
+function ProjectView({ group, finished }: { group: ProjectGroup; finished: boolean }) {
   const id = `project:${group.project}`
   const more = read(expanded)[id] === true
   const shown = more ? group.rows : group.rows.slice(0, PROJECT_PAGE)
@@ -316,7 +316,7 @@ function ProjectView({ group }: { group: ProjectGroup }) {
       </List>
       <Row justify="between" gap="xs">
         <ShowMore id={id} hidden={group.rows.length - shown.length} open={more} />
-        {group.status === 'done' ? (
+        {finished ? (
           <Button
             variant="ghost"
             size="xs"
@@ -347,7 +347,9 @@ export default function Panel() {
     }))
     .filter(({ rows }) => rows.length > 0)
   const projects = byProject(groups.flatMap(({ rows }) => rows))
-  const finished = projects.filter((group) => group.status === 'done').map((group) => group.project)
+  // Whether a project is finished comes from all its chats, not the ones a search left showing.
+  const done = new Set(allProjects.filter((group) => group.status === 'done').map((group) => group.project))
+  const finished = projects.filter((group) => done.has(group.project)).map((group) => group.project)
   const closedCount = data?.closed?.length ?? 0
 
   return (
@@ -421,7 +423,7 @@ export default function Panel() {
           <Tab value="project" label="Projects">
             <Stack gap="sm">
               {projects.map((group) => (
-                <ProjectView key={group.project} group={group} />
+                <ProjectView key={group.project} group={group} finished={done.has(group.project)} />
               ))}
             </Stack>
           </Tab>
