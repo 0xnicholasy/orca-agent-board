@@ -496,7 +496,11 @@ function Shortcuts({ mac, projects }: { mac: boolean; projects: number }) {
     { label: 'Next chat that needs you', value: key(SHORTCUT_KEYS.nextChat) },
     { label: 'Previous / next project', value: pair(SHORTCUT_KEYS.previousProject, SHORTCUT_KEYS.nextProject) },
     ...(projects > 0
-      ? [{ label: 'Go to project 1–' + projects, value: `${key(SHORTCUT_KEYS.project(1))}…${projects}` }]
+      ? [
+          projects === 1
+            ? { label: 'Go to project 1', value: key(SHORTCUT_KEYS.project(1)) }
+            : { label: `Go to project 1–${projects}`, value: `${key(SHORTCUT_KEYS.project(1))}…${projects}` }
+        ]
       : []),
     { label: 'Previous / next chat in project', value: pair(SHORTCUT_KEYS.previousChatInProject, SHORTCUT_KEYS.nextChatInProject) },
     { label: 'Show this panel', value: key(SHORTCUT_KEYS.showPanel) }

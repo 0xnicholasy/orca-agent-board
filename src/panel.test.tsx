@@ -132,7 +132,7 @@ test('a finished project has a close button; closed projects can be shown again'
   const view = await mount(panel, { host })
   try {
     // Only youtube is all done, so it is the only section with a close button.
-    const closes = view.findAll({ type: 'IconButton', label: /^Close / })
+    const closes = view.findAll({ type: 'IconButton', label: /^Close (?!\d+ done projects$)/ })
     assert.equal(closes.length, 1, view.summary().join('\n'))
     await view.press(closes[0]!)
     assert.deepEqual(dismissed, [{ projects: ['youtube'] }])
@@ -163,7 +163,7 @@ test('a search that shows only finished chats of a busy project offers no close 
     // and dev-tools only its finished chat.
     await view.type({ label: 'Search chats' }, 'Cleared from activity')
     assert.ok(view.find({ text: 'Cleared from activity' }), view.summary().join('\n'))
-    assert.equal(view.find({ type: 'IconButton', label: /^Close / }), null)
+    assert.equal(view.find({ type: 'IconButton', label: /^Close (?!\d+ done projects$)/ }), null)
   } finally {
     await view.unmount()
   }
