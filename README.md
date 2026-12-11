@@ -34,9 +34,10 @@ Two tabs:
   - **Working**: the agent is running.
   - **Done**: finished, unread ones first.
 
-Each row shows the chat's title, its project (with the emoji from Orca's project icon setting) and
-workspace, how long ago it changed state, and the first line of the agent's last reply. Unread
-replies are marked **New**. Click a row to open its workspace. The search box filters by title,
+Rows follow Orca's own sidebar: the chat's title with how long ago it changed state on the right,
+then its status as a coloured dot and word (Orca's "● Needs you"), its project (with the emoji from
+Orca's project icon setting) and workspace, then the first line of the agent's last reply. Unread
+replies are marked **● New**. Click a row to open its workspace. The search box filters by title,
 project, workspace or reply.
 
 ![Projects tab](media/screenshot-projects.png)
@@ -63,11 +64,12 @@ switches to the chat's project.
 The **Project** picker at the top of the panel narrows the board to one project (both tabs). It is
 remembered across restarts; a remembered project with no chats left shows every project again.
 
-A project whose chats are all finished has a **Close** button at the bottom of its section, and
-**Close N done** closes every finished project at once. Closing only hides the project on the board
+A project whose chats are all finished has a close (×) button at the bottom of its section, and the
+× next to the Project picker closes every finished project at once. Closing only hides the project on the board
 and from the shortcuts; nothing changes in Orca. A closed project comes back by itself when one of
 its chats starts working, needs you, fails or gets a new reply, or a new chat starts in it.
-**Show N closed** brings every closed project back.
+**Hiding N closed projects** at the bottom of the panel brings every closed project back, the way
+Orca's own sidebar shows hidden worktrees.
 
 ## Requirements
 

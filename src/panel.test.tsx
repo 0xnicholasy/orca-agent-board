@@ -22,13 +22,15 @@ test('shows each group with chat titles and project names, and opens a row', asy
   assert.ok(section('🛠️  dev-tools'), view.summary().join('\n'))
   assert.ok(section('🖥️  webapp-frontend'))
   assert.ok(view.find({ text: 'Landing page redesign' }))
-  assert.ok(view.find({ text: /^dev · (now|\d+[mhd])$/ }))
-  assert.ok(view.find({ type: 'Badge', text: 'Needs you' }))
+  // The workspace under the title; the age sits on the title line, on the right, as in Orca's sidebar.
+  assert.ok(view.find({ text: 'dev' }))
+  assert.ok(view.find({ text: /^(now|\d+[mhd])$/ }))
+  assert.ok(view.find({ type: 'Text', text: '● Needs you' }))
 
   // Status view: the phone app's grouping, with the project on each row.
   await view.select({ type: 'Tabs' }, 'status')
   for (const label of ['Needs you  1', 'Failed  1', 'Working  1', 'Done  3']) assert.ok(section(label), label)
-  assert.ok(view.find({ text: /^🖥️ webapp-frontend · dev · (now|\d+[mhd])$/ }))
+  assert.ok(view.find({ text: '🖥️ webapp-frontend · dev' }))
 
   await view.press({ type: 'ListItem', testId: 'chat-working' })
   assert.deepEqual(opened, [{ worktreeId: 'repo-web::/w/frontend/stickleback', workspaceKind: 'git', path: '/w/frontend/stickleback', hostId: null, key: 'chat-working', since: NOW - 60_000 }])
@@ -114,7 +116,7 @@ test('a shortcut that opens a chat marks its row and moves a one-project view to
   }
 })
 
-test('a finished project has a Close button; closed projects can be shown again', async () => {
+test('a finished project has a close button; closed projects can be shown again', async () => {
   const dismissed: unknown[] = []
   const closedBoard = { ...board, updatedAt: board.updatedAt + 1, closed: ['youtube'] }
   const host = mockHost({
@@ -129,13 +131,13 @@ test('a finished project has a Close button; closed projects can be shown again'
   })
   const view = await mount(panel, { host })
   try {
-    // Only youtube is all done, so it is the only section with a Close button.
-    const closes = view.findAll({ type: 'Button', text: 'Close' })
+    // Only youtube is all done, so it is the only section with a close button.
+    const closes = view.findAll({ type: 'IconButton', label: /^Close / })
     assert.equal(closes.length, 1, view.summary().join('\n'))
     await view.press(closes[0]!)
     assert.deepEqual(dismissed, [{ projects: ['youtube'] }])
-    await view.press({ type: 'Button', text: 'Show 1 closed' })
-    assert.equal(view.find({ type: 'Button', text: /closed$/ }), null)
+    await view.press({ type: 'Button', text: 'Hiding 1 closed project' })
+    assert.equal(view.find({ type: 'Button', text: /^Hiding / }), null)
   } finally {
     await view.unmount()
   }
@@ -153,7 +155,7 @@ test('the project picker shows each project’s jump shortcut', async () => {
   }
 })
 
-test('a search that shows only finished chats of a busy project offers no Close button', async () => {
+test('a search that shows only finished chats of a busy project offers no close button', async () => {
   const host = mockHost({ requests: { 'board.get': () => board } })
   const view = await mount(panel, { host })
   try {
@@ -161,7 +163,7 @@ test('a search that shows only finished chats of a busy project offers no Close 
     // and dev-tools only its finished chat.
     await view.type({ label: 'Search chats' }, 'Cleared from activity')
     assert.ok(view.find({ text: 'Cleared from activity' }), view.summary().join('\n'))
-    assert.equal(view.find({ type: 'Button', text: 'Close' }), null)
+    assert.equal(view.find({ type: 'IconButton', label: /^Close / }), null)
   } finally {
     await view.unmount()
   }

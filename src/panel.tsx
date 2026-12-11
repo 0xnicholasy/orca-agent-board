@@ -2,7 +2,7 @@
 // chat, as herdr does) or by status (as the Orca phone app does).
 import {
   atom,
-  Badge,
+  Box,
   Button,
   Callout,
   Collapsible,
@@ -220,8 +220,8 @@ export function setup(ctx: PanelContext): void {
  * "🖥️ webapp-frontend · dev · 47m": where the chat lives, then how long ago it changed. Inside a
  * project card the project is already in the card's header, so only the workspace (none for the project folder itself) and age remain.
  */
-export function metaLine(row: BoardRow, now: number, withProject = true): string {
-  const age = ageLabel(row.since, now)
+export function metaLine(row: BoardRow, now: number, withProject = true, withAge = true): string {
+  const age = withAge ? ageLabel(row.since, now) : ''
   if (!withProject) return [row.workspace, age].filter(Boolean).join(' · ')
   const place = row.workspace ? `${row.project} · ${row.workspace}` : row.project
   return [row.emoji ? `${row.emoji} ${place}` : place, age].filter(Boolean).join(' · ')
@@ -237,27 +237,57 @@ export function countsLine(group: ProjectGroup): string {
   return parts.join(' · ')
 }
 
+/**
+ * A chat row in Orca's sidebar style: the title with its age on the right, then a coloured dot and
+ * status in Orca's tone (as Orca writes "● Needs you"), then where the chat lives, then its last line.
+ */
 function RowView({ row, inProject = false }: { row: BoardRow; inProject?: boolean }) {
-  // Inside a project card the row carries its own status, since rows of every status sit together.
+  // Status rows sit under their status's heading, so only a project card names each row's status.
   const status = inProject && row.group !== 'done' ? row.group : null
+  const now = read(clock)
+  const age = ageLabel(row.since, now)
+  const place = metaLine(row, now, !inProject, false)
   return (
     <ListItem current={read(current) === row.key} onPress={() => openRow(row)}>
       <Stack gap="none">
         <Row justify="between" gap="sm">
-          <Text weight={row.unread ? 'semibold' : 'medium'} truncate>
-            {row.title}
-          </Text>
-          {status ? (
-            <Badge tone={GROUP_TONE[status]}>{STATUS_LABELS[status]}</Badge>
-          ) : row.unread ? (
-            <Badge tone="accent">New</Badge>
+          <Box grow minWidth={0}>
+            <Text weight={row.unread ? 'semibold' : 'regular'} truncate>
+              {row.title}
+            </Text>
+          </Box>
+          {/* Kept at its size, or Orca squeezes it beside a long title until it wraps letter by letter. */}
+          {age ? (
+            <Box shrink={false}>
+              <Text size="xs" muted>
+                {age}
+              </Text>
+            </Box>
           ) : null}
         </Row>
-        {/* The age sits on this line, not beside the title: next to a truncating title Orca squeezes
-            it until it wraps letter by letter. */}
-        <Text size="xs" muted truncate>
-          {metaLine(row, read(clock), !inProject)}
-        </Text>
+        {status || row.unread || place ? (
+          <Row gap="xs">
+            {status ? (
+              <Box shrink={false}>
+                <Text size="xs" tone={GROUP_TONE[status]}>{`● ${STATUS_LABELS[status]}`}</Text>
+              </Box>
+            ) : null}
+            {row.unread ? (
+              <Box shrink={false}>
+                <Text size="xs" tone="accent">
+                  ● New
+                </Text>
+              </Box>
+            ) : null}
+            {place ? (
+              <Box grow minWidth={0}>
+                <Text size="xs" muted truncate>
+                  {place}
+                </Text>
+              </Box>
+            ) : null}
+          </Row>
+        ) : null}
         {row.preview ? (
           <Text size="xs" muted truncate>
             {row.preview}
@@ -320,15 +350,14 @@ function ProjectView({ group, finished }: { group: ProjectGroup; finished: boole
       <Row justify="between" gap="xs">
         <ShowMore id={id} hidden={group.rows.length - shown.length} open={more} />
         {finished ? (
-          <Button
+          <IconButton
+            icon="close"
+            label={`Close ${group.project}`}
+            tooltip="Close: hide this finished project until one of its chats changes"
             variant="ghost"
             size="xs"
-            icon="close"
-            tooltip="Hide this finished project until one of its chats changes"
             onPress={() => closeProjects([group.project])}
-          >
-            Close
-          </Button>
+          />
         ) : null}
       </Row>
     </Collapsible>
@@ -368,24 +397,41 @@ export default function Panel() {
           value={text}
           onChange={(value) => set(query, value)}
         />
-        <IconButton icon="refresh" label="Refresh" onPress={() => refresh(true)} />
+        <IconButton icon="refresh" label="Refresh" variant="ghost" size="sm" onPress={() => refresh(true)} />
       </Row>
-      {allProjects.length > 1 ? (
-        <Select
-          label="Project"
-          labelHidden
-          value={only || ALL_PROJECTS}
-          options={[
-            { value: ALL_PROJECTS, label: 'All projects' },
-            // Alphabetical, so a project keeps its place as statuses change; the first nine show
-            // the shortcut that opens them.
-            ...alphabetical(allProjects).map((group, i) => ({
-              value: group.project,
-              label: `${group.emoji ? `${group.emoji}  ` : ''}${group.project}${i < 9 ? `   ${key(SHORTCUT_KEYS.project(i + 1))}` : ''}`
-            }))
-          ]}
-          onChange={(value) => set(scope, value === ALL_PROJECTS ? '' : value)}
-        />
+      {allProjects.length > 1 || finished.length > 1 ? (
+        <Row gap="xs">
+          {allProjects.length > 1 ? (
+            // Fills the row like the search field; a Select in a Row otherwise shrinks to its text.
+            <Box grow minWidth={0}>
+              <Select
+                label="Project"
+                labelHidden
+                value={only || ALL_PROJECTS}
+                options={[
+                  { value: ALL_PROJECTS, label: 'All projects' },
+                  // Alphabetical, so a project keeps its place as statuses change; the first nine show
+                  // the shortcut that opens them.
+                  ...alphabetical(allProjects).map((group, i) => ({
+                    value: group.project,
+                    label: `${group.emoji ? `${group.emoji}  ` : ''}${group.project}${i < 9 ? `   ${key(SHORTCUT_KEYS.project(i + 1))}` : ''}`
+                  }))
+                ]}
+                onChange={(value) => set(scope, value === ALL_PROJECTS ? '' : value)}
+              />
+            </Box>
+          ) : null}
+          {finished.length > 1 ? (
+            <IconButton
+              icon="close"
+              label={`Close ${finished.length} done projects`}
+              tooltip={`Close ${finished.length} done projects: ${finished.join(', ')}`}
+              variant="ghost"
+              size="sm"
+              onPress={() => closeProjects(finished)}
+            />
+          ) : null}
+        </Row>
       ) : null}
       {problem ? (
         <Callout tone="danger" title="Agent board">
@@ -409,20 +455,6 @@ export default function Panel() {
           }
         />
       ) : null}
-      {finished.length > 1 || closedCount > 0 ? (
-        <Row gap="xs" justify="end" wrap>
-          {finished.length > 1 ? (
-            <Button variant="ghost" size="xs" icon="close" onPress={() => closeProjects(finished)}>
-              {`Close ${finished.length} done`}
-            </Button>
-          ) : null}
-          {closedCount > 0 ? (
-            <Button variant="ghost" size="xs" tooltip={data?.closed?.join(', ')} onPress={restoreProjects}>
-              {`Show ${closedCount} closed`}
-            </Button>
-          ) : null}
-        </Row>
-      ) : null}
       {groups.length > 0 ? (
         <Tabs label="Group chats by" value={mode} onChange={(value) => set(groupBy, value === 'status' ? 'status' : 'project')}>
           <Tab value="project" label="Projects">
@@ -440,6 +472,13 @@ export default function Panel() {
             </Stack>
           </Tab>
         </Tabs>
+      ) : null}
+      {closedCount > 0 ? (
+        <Row>
+          <Button variant="ghost" size="xs" tooltip={`Show ${data?.closed?.join(', ')}`} onPress={restoreProjects}>
+            {`Hiding ${closedCount} closed ${closedCount === 1 ? 'project' : 'projects'}`}
+          </Button>
+        </Row>
       ) : null}
       {data !== null ? <Shortcuts mac={mac} projects={Math.min(allProjects.length, 9)} /> : null}
     </Stack>
