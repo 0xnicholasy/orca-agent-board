@@ -20,6 +20,7 @@ import {
   unwrap,
   type DropReason,
   type PsAgent,
+  keyLabel,
   type PsResult
 } from './board'
 import { NOW, ps, repos } from './fixtures'
@@ -274,4 +275,12 @@ test('a project named like an Object property can be closed and shown again', ()
   assert.equal(hideDismissed(rows, {}).rows.length, rows.length)
   const closed = parseDismissals(JSON.parse('{"__proto__": {"at": 1, "keys": ["x"]}}'))
   assert.deepEqual(Object.keys(closed), ['__proto__'])
+})
+
+test('shortcut labels follow each platform’s convention', () => {
+  assert.equal(keyLabel('Mod+Shift+U', true), '⇧⌘U')
+  assert.equal(keyLabel('Mod+Alt+]', true), '⌥⌘]')
+  assert.equal(keyLabel('Mod+Alt+,', true), '⌥⌘,')
+  assert.equal(keyLabel('Mod+Shift+U', false), 'Ctrl+Shift+U')
+  assert.equal(keyLabel('Mod+Alt+[', false), 'Ctrl+Alt+[')
 })

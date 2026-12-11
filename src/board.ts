@@ -43,6 +43,8 @@ export type Board = {
   missingHosts?: string[]
   /** Finished projects the person closed, hidden until one of their chats changes. */
   closed?: string[]
+  /** Whether Orca runs on macOS, so shortcut hints say ⌘ and ⌥ instead of Ctrl and Alt. */
+  mac?: boolean
 }
 
 export type PsAgent = {
@@ -460,4 +462,29 @@ export function dismiss(board: Board, projects: readonly string[], dismissed: Di
 /** Projects in the picker's order: alphabetical, so a project keeps its number as statuses change. */
 export function alphabetical(projects: ProjectGroup[]): ProjectGroup[] {
   return [...projects].sort((a, b) => a.project.localeCompare(b.project))
+}
+
+/** The default key of each shortcut, as written in orca-plugin.json (Mod is Cmd on macOS, Ctrl elsewhere). */
+export const SHORTCUT_KEYS = {
+  nextChat: 'Mod+Shift+U',
+  nextProject: 'Mod+Alt+]',
+  previousProject: 'Mod+Alt+[',
+  nextChatInProject: 'Mod+Alt+.',
+  previousChatInProject: 'Mod+Alt+,',
+  showPanel: 'Mod+Shift+J',
+  project: (n: number) => `Mod+Alt+${n}`
+} as const
+
+/**
+ * A manifest key as the platform writes it: `⇧⌘U` on macOS (Apple's modifier order: ⌃ ⌥ ⇧ ⌘),
+ * `Ctrl+Shift+U` elsewhere.
+ */
+export function keyLabel(key: string, mac: boolean): string {
+  const parts = key.split(/\+(?=.)/)
+  const main = parts.pop() ?? ''
+  if (!mac) return [...parts.map((part) => (part === 'Mod' ? 'Ctrl' : part)), main].join('+')
+  const symbol: Record<string, string> = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Mod: '⌘' }
+  const order = ['Ctrl', 'Alt', 'Shift', 'Mod']
+  const mods = [...parts].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((part) => symbol[part] ?? part)
+  return mods.join('') + main
 }

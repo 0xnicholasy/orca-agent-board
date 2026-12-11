@@ -9,6 +9,7 @@ import {
   EmptyState,
   IconButton,
   Input,
+  KeyValue,
   List,
   ListItem,
   on,
@@ -29,6 +30,8 @@ import {
   ageLabel,
   alphabetical,
   byProject,
+  keyLabel,
+  SHORTCUT_KEYS,
   STATUS_LABELS,
   type Board,
   type BoardGroup,
@@ -347,6 +350,8 @@ export default function Panel() {
     }))
     .filter(({ rows }) => rows.length > 0)
   const projects = byProject(groups.flatMap(({ rows }) => rows))
+  const mac = data?.mac ?? true
+  const key = (combo: string) => keyLabel(combo, mac)
   // Whether a project is finished comes from all its chats, not the ones a search left showing.
   const done = new Set(allProjects.filter((group) => group.status === 'done').map((group) => group.project))
   const finished = projects.filter((group) => done.has(group.project)).map((group) => group.project)
@@ -372,11 +377,11 @@ export default function Panel() {
           value={only || ALL_PROJECTS}
           options={[
             { value: ALL_PROJECTS, label: 'All projects' },
-            // Alphabetical, so a project keeps its place as statuses change; the number is its
-            // Cmd/Ctrl+Alt shortcut.
+            // Alphabetical, so a project keeps its place as statuses change; the first nine show
+            // the shortcut that opens them.
             ...alphabetical(allProjects).map((group, i) => ({
               value: group.project,
-              label: `${i < 9 ? `${i + 1}. ` : ''}${group.emoji ? `${group.emoji}  ` : ''}${group.project}`
+              label: `${group.emoji ? `${group.emoji}  ` : ''}${group.project}${i < 9 ? `   ${key(SHORTCUT_KEYS.project(i + 1))}` : ''}`
             }))
           ]}
           onChange={(value) => set(scope, value === ALL_PROJECTS ? '' : value)}
@@ -436,6 +441,34 @@ export default function Panel() {
           </Tab>
         </Tabs>
       ) : null}
+      {data !== null ? <Shortcuts mac={mac} projects={Math.min(allProjects.length, 9)} /> : null}
     </Stack>
+  )
+}
+
+/**
+ * The keyboard shortcuts, as Orca binds them by default (rebinding them in Orca's keyboard settings
+ * is not visible to plugins). Collapsing is remembered.
+ */
+function Shortcuts({ mac, projects }: { mac: boolean; projects: number }) {
+  const key = (combo: string) => keyLabel(combo, mac)
+  const pair = (a: string, b: string) => `${key(a)}  ${key(b)}`
+  const items = [
+    { label: 'Next chat that needs you', value: key(SHORTCUT_KEYS.nextChat) },
+    { label: 'Previous / next project', value: pair(SHORTCUT_KEYS.previousProject, SHORTCUT_KEYS.nextProject) },
+    ...(projects > 0
+      ? [{ label: 'Go to project 1–' + projects, value: `${key(SHORTCUT_KEYS.project(1))}…${projects}` }]
+      : []),
+    { label: 'Previous / next chat in project', value: pair(SHORTCUT_KEYS.previousChatInProject, SHORTCUT_KEYS.nextChatInProject) },
+    { label: 'Show this panel', value: key(SHORTCUT_KEYS.showPanel) }
+  ]
+  return (
+    <Collapsible
+      title="Shortcuts"
+      open={read(collapsed).shortcuts !== true}
+      onChange={(open) => update(collapsed, (state) => ({ ...state, shortcuts: !open }))}
+    >
+      <KeyValue label="Keyboard shortcuts" items={items.map((item) => ({ ...item, code: true }))} />
+    </Collapsible>
   )
 }

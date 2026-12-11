@@ -10,6 +10,7 @@ import {
   groupRows,
   hasPath,
   hideDismissed,
+  keyLabel,
   locate,
   nextAttention,
   parseDismissals,
@@ -18,6 +19,7 @@ import {
   projectOrder,
   stepChat,
   stepProject,
+  SHORTCUT_KEYS,
   STATUS_LABELS,
   titleOf,
   unwrap,
@@ -130,8 +132,9 @@ const PLUGIN_ID = 'agent-board'
 export const STATUS_ITEM = 'next-chat'
 /** How long the status bar shows a shortcut's result before it goes back to its resting label. */
 export const FLASH_MS = 4_000
+const MAC = process.platform === 'darwin'
 /** The default shortcut as the platform writes it: Mod is Cmd on macOS and Ctrl elsewhere. */
-const SHORTCUT = process.platform === 'darwin' ? '⌘⇧U' : 'Ctrl+Shift+U'
+const SHORTCUT = keyLabel(SHORTCUT_KEYS.nextChat, MAC)
 const RESTING = { text: 'Agents', icon: 'agent', tone: 'neutral', tooltip: `Go to the next chat that needs you (${SHORTCUT})` } as const
 
 type OpenTarget = PluginRequestInput<'board.open'>
@@ -265,7 +268,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         dismissed = shown.live
         saveDismissed()
       }
-      return { ...board, groups: groupRows(shown.rows), total: shown.rows.length, closed: shown.closed }
+      return { ...board, groups: groupRows(shown.rows), total: shown.rows.length, closed: shown.closed, mac: MAC }
     }
 
     /** Whether the board's last CLI answer was filtered by Orca's workspace list (see settle). */

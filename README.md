@@ -44,6 +44,8 @@ project, workspace or reply.
 
 ## Shortcuts
 
+The panel lists these keys in a **Shortcuts** section at the bottom (collapsible), written for your platform, and the Project picker shows each project's jump key next to its name. Keys you rebind in Orca's keyboard settings still show their defaults there, since plugins cannot read the bindings.
+
 | Keys | What it does |
 | -- | -- |
 | `Cmd+Shift+U` (`Ctrl+Shift+U` on Windows and Linux) | Open the next chat that needs you: Needs you first, then Failed, then finished but unread. Press again for the one after; it wraps round. Works with the panel closed. The result shows for 4 seconds in the status bar's **Agents** item (also clickable), including "No chat needs you right now." when the queue is empty. |

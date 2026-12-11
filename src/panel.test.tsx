@@ -141,13 +141,13 @@ test('a finished project has a Close button; closed projects can be shown again'
   }
 })
 
-test('the project picker numbers projects as their Cmd+Alt shortcuts', async () => {
+test('the project picker shows each project’s jump shortcut', async () => {
   const host = mockHost({ requests: { 'board.get': () => board } })
   const view = await mount(panel, { host })
   try {
     const picker = view.find({ type: 'Select', label: 'Project' })
     const labels = (picker?.props.options as { label: string }[]).map((option) => option.label)
-    assert.deepEqual(labels, ['All projects', '1. 🛠️  dev-tools', '2. 🖥️  webapp-frontend', '3. youtube'])
+    assert.deepEqual(labels, ['All projects', '🛠️  dev-tools   ⌥⌘1', '🖥️  webapp-frontend   ⌥⌘2', 'youtube   ⌥⌘3'])
   } finally {
     await view.unmount()
   }
@@ -164,5 +164,25 @@ test('a search that shows only finished chats of a busy project offers no Close 
     assert.equal(view.find({ type: 'Button', text: 'Close' }), null)
   } finally {
     await view.unmount()
+  }
+})
+
+test('a Shortcuts section lists the keys, written for the platform Orca runs on', async () => {
+  for (const [mac, nextChat, project] of [
+    [true, '⇧⌘U', '⌥⌘1…3'],
+    [false, 'Ctrl+Shift+U', 'Ctrl+Alt+1…3']
+  ] as const) {
+    const host = mockHost({ requests: { 'board.get': () => ({ ...board, mac }) } })
+    const view = await mount(panel, { host })
+    try {
+      assert.ok(view.find({ type: 'Collapsible', label: 'Shortcuts' }), view.summary().join('\n'))
+      const items = view.find({ type: 'KeyValue' })?.props.items as { label: string; value: string }[]
+      const value = (label: string) => items.find((item) => item.label === label)?.value
+      assert.equal(value('Next chat that needs you'), nextChat)
+      assert.equal(value('Go to project 1–3'), project)
+      assert.equal(value('Show this panel'), mac ? '⇧⌘J' : 'Ctrl+Shift+J')
+    } finally {
+      await view.unmount()
+    }
   }
 })
