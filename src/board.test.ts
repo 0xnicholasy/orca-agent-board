@@ -1,6 +1,9 @@
 import { assert, test } from 'orca/testing'
 import {
+  alphabetical,
   ageLabel,
+  dismiss,
+  hideDismissed,
   attentionQueue,
   buildBoard,
   byProject,
@@ -221,4 +224,33 @@ test('chat-in-project shortcuts walk the current project only, wrapping round', 
   const one = projects.map((p) => (p.project === 'dev-tools' ? { ...p, rows: p.rows.slice(0, 1) } : p))
   assert.equal(stepChat(one, locate(one, '/w/dev-tools/sockeye', null), 1)?.key, 'chat-needs')
   assert.equal(stepChat(projects, null, 1), null)
+})
+
+test('closing a finished project hides it until one of its chats changes or a new one starts', () => {
+  const rows = board.groups.flatMap((g) => g.rows)
+  // Only a project whose chats are all done closes: webapp-frontend has a working chat.
+  const closed = dismiss(board, ['youtube', 'webapp-frontend'], {}, NOW)
+  assert.deepEqual(Object.keys(closed), ['youtube'])
+  const hidden = hideDismissed(rows, closed)
+  assert.deepEqual(hidden.closed, ['youtube'])
+  assert.ok(hidden.rows.every((row) => row.project !== 'youtube'))
+  assert.equal(hidden.rows.length, rows.length - 2)
+
+  const changed = (patch: (row: (typeof rows)[number]) => (typeof rows)[number]) =>
+    hideDismissed(rows.map((row) => (row.key === 'chat-done-new' ? patch(row) : row)), closed)
+  // A chat that starts working again brings the project back, and the dismissal is dropped.
+  const working = changed((row) => ({ ...row, group: 'working', since: NOW + 1 }))
+  assert.ok(working.rows.some((row) => row.key === 'chat-done-new'))
+  assert.deepEqual(working.live, {})
+  // A chat that finishes again after the close (a new reply) also brings it back.
+  assert.deepEqual(changed((row) => ({ ...row, since: NOW + 5 })).closed, [])
+  // A new chat in the project brings it back.
+  const extra = { ...rows.find((row) => row.key === 'chat-done-new')!, key: 'chat-new' }
+  assert.deepEqual(hideDismissed([...rows, extra], closed).closed, [])
+  // A closed project with no chats left is forgotten.
+  assert.deepEqual(hideDismissed(rows.filter((row) => row.project !== 'youtube'), closed).live, {})
+})
+
+test('project numbers follow alphabetical order, as the picker lists them', () => {
+  assert.deepEqual(alphabetical(projectOrder(board)).map((p) => p.project), ['dev-tools', 'webapp-frontend', 'youtube'])
 })

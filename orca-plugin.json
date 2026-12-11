@@ -3,7 +3,7 @@
   "id": "agent-board",
   "name": "Agent Board",
   "version": "0.2.0",
-  "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Keyboard shortcuts jump to the next chat that needs you and step between projects.",
+  "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Keyboard shortcuts jump to the next chat that needs you, step between projects, or go straight to project 1 to 9; finished projects can be closed from the board.",
   "author": {
     "name": "0xnicholasy",
     "url": "https://github.com/0xnicholasy"
@@ -67,6 +67,42 @@
       {
         "id": "agents.showPanel",
         "title": "Agents: Show the Agents Panel"
+      },
+      {
+        "id": "agents.project1",
+        "title": "Agents: Go to Project 1"
+      },
+      {
+        "id": "agents.project2",
+        "title": "Agents: Go to Project 2"
+      },
+      {
+        "id": "agents.project3",
+        "title": "Agents: Go to Project 3"
+      },
+      {
+        "id": "agents.project4",
+        "title": "Agents: Go to Project 4"
+      },
+      {
+        "id": "agents.project5",
+        "title": "Agents: Go to Project 5"
+      },
+      {
+        "id": "agents.project6",
+        "title": "Agents: Go to Project 6"
+      },
+      {
+        "id": "agents.project7",
+        "title": "Agents: Go to Project 7"
+      },
+      {
+        "id": "agents.project8",
+        "title": "Agents: Go to Project 8"
+      },
+      {
+        "id": "agents.project9",
+        "title": "Agents: Go to Project 9"
       }
     ],
     "keybindings": [
@@ -93,6 +129,42 @@
       {
         "command": "agents.showPanel",
         "key": "Mod+Shift+J"
+      },
+      {
+        "command": "agents.project1",
+        "key": "Mod+Alt+1"
+      },
+      {
+        "command": "agents.project2",
+        "key": "Mod+Alt+2"
+      },
+      {
+        "command": "agents.project3",
+        "key": "Mod+Alt+3"
+      },
+      {
+        "command": "agents.project4",
+        "key": "Mod+Alt+4"
+      },
+      {
+        "command": "agents.project5",
+        "key": "Mod+Alt+5"
+      },
+      {
+        "command": "agents.project6",
+        "key": "Mod+Alt+6"
+      },
+      {
+        "command": "agents.project7",
+        "key": "Mod+Alt+7"
+      },
+      {
+        "command": "agents.project8",
+        "key": "Mod+Alt+8"
+      },
+      {
+        "command": "agents.project9",
+        "key": "Mod+Alt+9"
       }
     ],
     "statusBarItems": [
@@ -125,6 +197,9 @@
     },
     {
       "kind": "agent:read"
+    },
+    {
+      "kind": "storage:own"
     }
   ]
 }

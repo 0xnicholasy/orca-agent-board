@@ -2,11 +2,14 @@ import { execFile } from 'node:child_process'
 import type { PluginRequestInput, PluginRequestOutput } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
+  alphabetical,
   attentionQueue,
   buildBoard,
+  dismiss,
   groupOfEvent,
   groupRows,
   hasPath,
+  hideDismissed,
   locate,
   nextAttention,
   pathSet,
@@ -19,6 +22,7 @@ import {
   unwrap,
   type Board,
   type BoardRow,
+  type Dismissals,
   type DropReason,
   type GroupId,
   type PsResult,
@@ -111,6 +115,12 @@ export const PREVIOUS_PROJECT_COMMAND = 'agents.previousProject'
 export const NEXT_CHAT_IN_PROJECT_COMMAND = 'agents.nextChatInProject'
 export const PREVIOUS_CHAT_IN_PROJECT_COMMAND = 'agents.previousChatInProject'
 export const SHOW_PANEL_COMMAND = 'agents.showPanel'
+/** `agents.project1` … `agents.project9`: the Nth project in the picker's alphabetical order. */
+export const PROJECT_COMMAND_PREFIX = 'agents.project'
+/** Plugin storage key for closed finished projects. */
+const DISMISSED_KEY = 'dismissed'
+/** At most this many chat titles per reason in the "left out" log line. */
+const LOG_TITLES = 20
 /** The panel id in orca-plugin.json's `contributes.panels`. */
 const PANEL_ID = 'board'
 /** This plugin's manifest id; its key is `<publisher>.agent-board`, or `local.agent-board` in development. */
@@ -238,7 +248,29 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         }
         rows.push(row)
       }
-      return { ...board, groups: groupRows(rows), total: rows.length }
+      const shown = hideDismissed(rows, dismissed)
+      if (Object.keys(shown.live).length !== Object.keys(dismissed).length) {
+        // A closed project came back (a chat in it changed): forget that it was closed.
+        dismissed = shown.live
+        saveDismissed()
+      }
+      return { ...board, groups: groupRows(shown.rows), total: shown.rows.length, closed: shown.closed }
+    }
+
+    /** Closed finished projects; read from the plugin's storage once, before the first board. */
+    let dismissed: Dismissals = {}
+    const dismissedReady = orca.host
+      .call('storage.get', { key: DISMISSED_KEY })
+      .then(({ value }) => {
+        if (value && typeof value === 'object' && !Array.isArray(value)) dismissed = value as Dismissals
+      })
+      .catch((error: unknown) => {
+        orca.log(`closed projects unavailable: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    function saveDismissed(): void {
+      orca.host.call('storage.set', { key: DISMISSED_KEY, value: dismissed }).catch((error: unknown) => {
+        orca.log(`saving closed projects failed: ${error instanceof Error ? error.message : String(error)}`)
+      })
     }
 
     let pushTimer: ReturnType<typeof setTimeout> | null = null
@@ -310,7 +342,10 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     function logDropped(shown: number, dropped: Map<DropReason, string[]>): void {
       const counts = [...dropped].map(([reason, titles]) => `${reason} ${titles.length}`).join(', ')
       orca.log(`cli load: ${shown} chats shown${counts ? `; left out: ${counts}` : ''}`)
-      const detail = [...dropped].map(([reason, titles]) => `${reason}: ${titles.map((t) => `"${t}"`).join(', ')}`).join('; ')
+      const list = (titles: string[]) =>
+        titles.slice(0, LOG_TITLES).map((t) => `"${t}"`).join(', ') +
+        (titles.length > LOG_TITLES ? ` and ${titles.length - LOG_TITLES} more` : '')
+      const detail = [...dropped].map(([reason, titles]) => `${reason}: ${list(titles)}`).join('; ')
       if (detail !== lastDropped && detail) orca.log(`left out ${detail}`)
       lastDropped = detail
     }
@@ -325,7 +360,8 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         lastLoadAt = clock()
         const [psOut, repoList] = await Promise.all([
           run(['worktree', 'ps', '--limit', PS_LIMIT, '--json']),
-          readRepos()
+          readRepos(),
+          dismissedReady
         ])
         const dropped = new Map<DropReason, string[]>()
         const base = buildBoard(unwrap(parseCli<PsResult>(psOut)), repoList, clock(), open, (reason, agent) => {
@@ -392,16 +428,35 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       return load(current?.key ?? '', current?.open ?? null)
     }
 
-    async function open({ worktreeId, workspaceKind, path, hostId, key }: OpenTarget): Promise<OpenResult> {
-      // A row the person picked: the project shortcuts start from it while its workspace has focus.
-      if (key) lastOpened = key
+    /**
+     * Shows a row's chat. A terminal agent's own pane is focused when Orca's agent list for the
+     * workspace names its terminal (matched on when it entered its current state); a native chat
+     * has no terminal, so its workspace is shown, as clicking it in Orca's sidebar does.
+     * `focused` says whether the chat's own pane got focus.
+     */
+    async function show(target: OpenTarget): Promise<OpenResult & { focused?: boolean }> {
+      const { worktreeId, workspaceKind, path, hostId, key, since } = target
       const { workspaces } = await orca.host.call('workspace.list')
       const match = workspaces.find(
         (w) => samePath(w.path, path) && (hostId === null || w.hostId === null || w.hostId === hostId)
       )
       if (match) {
+        if (since) {
+          try {
+            const { agents } = await orca.host.call('agents.list', { workspaceId: match.id })
+            const terminalId = agents.find((a) => a.terminalId && a.stateStartedAt === since)?.terminalId
+            if (terminalId && (await orca.host.call('terminal.focus', { terminalId })).focused) {
+              if (key) lastOpened = key
+              return { opened: true, focused: true }
+            }
+          } catch (error) {
+            orca.log(`focusing the chat's pane failed: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
         await orca.host.call('workspace.open', { workspaceId: match.id })
-        return { opened: true }
+        // A row the person reached: the project shortcuts start from it while its workspace has focus.
+        if (key) lastOpened = key
+        return { opened: true, focused: false }
       }
       if (workspaceKind === 'git' && worktreeId) {
         const answer = await run(['worktree', 'activate', '--worktree', `id:${worktreeId}`, '--json'])
@@ -409,10 +464,31 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         if (envelope?.ok === false) {
           return { opened: false, reason: envelope.error?.message ?? 'Orca could not open that workspace.' }
         }
-        return { opened: true }
+        if (key) lastOpened = key
+        return { opened: true, focused: false }
       }
       orca.log(`board.open: no workspace at ${path} on ${hostId ?? 'this machine'}`)
       return { opened: false, reason: 'Orca no longer lists this workspace.' }
+    }
+    async function open(target: OpenTarget): Promise<OpenResult> {
+      const { opened, reason } = await show(target)
+      return reason === undefined ? { opened } : { opened, reason }
+    }
+
+    /** Closes finished projects on the board (not in Orca); each comes back when a chat in it changes. */
+    async function dismissProjects({ projects }: { projects: string[] }): Promise<Board> {
+      const board = await getBoard(false)
+      dismissed = dismiss(board, projects, dismissed, clock())
+      saveDismissed()
+      resettle()
+      return cached?.board ?? board
+    }
+    /** Shows every closed project again. */
+    async function restoreProjects(): Promise<Board> {
+      dismissed = {}
+      saveDismissed()
+      resettle()
+      return cached?.board ?? (await getBoard(false))
     }
 
     orca.events.on('agent.status.changed', onAgentStatus)
@@ -422,6 +498,8 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     })
     orca.panels.handle('board.get', (input) => getBoard(input?.force === true))
     orca.panels.handle('board.open', open)
+    orca.panels.handle('board.dismiss', dismissProjects)
+    orca.panels.handle('board.restore', restoreProjects)
 
     type Tone = 'neutral' | 'success' | 'warning' | 'danger'
     type Answer = { answer: string; tone: Tone }
@@ -432,11 +510,19 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
      * answer means the result is already on screen, so nothing is flashed.
      */
     function command(id: string, label: string, act: () => Promise<Answer | null>, failure = 'Could not check your chats'): void {
+      // A held key repeats the command; a press while the last one still runs is dropped.
+      let running = false
       orca.commands.register(id, async () => {
-        const result = await act().catch((error: unknown) => ({
-          answer: `${failure}: ${error instanceof Error ? error.message : String(error)}`,
-          tone: 'danger' as const
-        }))
+        if (running) return ''
+        running = true
+        const result = await act()
+          .catch((error: unknown) => ({
+            answer: `${failure}: ${error instanceof Error ? error.message : String(error)}`,
+            tone: 'danger' as const
+          }))
+          .finally(() => {
+            running = false
+          })
         if (!result) return ''
         orca.log(`${label}: ${result.answer}`)
         flash(result.answer, result.tone)
@@ -447,15 +533,21 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     /** The row last opened from the board, by a shortcut or a click; where the project shortcuts start. */
     let lastOpened: string | null = null
 
-    /** Opens a row's workspace, tells open panels which chat that is, and words the result. */
-    async function goTo(row: BoardRow, answer: string): Promise<Answer> {
-      lastOpened = row.key
-      const result = await open(row)
+    /**
+     * Opens a row's chat, tells open panels which chat that is, and words the result. `from` is the
+     * workspace Orca showed before: a native chat in that same workspace cannot be selected by a
+     * plugin, so the answer says to pick it in Orca instead of claiming it moved.
+     */
+    async function goTo(row: BoardRow, answer: string, from: string | null = null): Promise<Answer> {
+      const result = await show({ ...row, since: row.since || undefined })
       if (!result.opened) return { answer: result.reason ?? 'Could not open that chat.', tone: 'danger' }
       try {
         orca.panels.post('board.focus', { key: row.key, project: row.project })
       } catch (error) {
         orca.log(`focus push failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      if (!result.focused && from !== null && hasPath(pathSet([from]), row.path)) {
+        return { answer: `${answer}: in this workspace, pick it in Orca's chat tabs`, tone: 'neutral' }
       }
       const tone: Tone = row.group === 'failed' ? 'danger' : row.group === 'needs-you' ? 'warning' : 'success'
       return { answer, tone }
@@ -487,7 +579,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       const row = nextAttention(attentionQueue(await getBoard(false)), lastVisited)
       if (!row) return { answer: 'No chat needs you right now.', tone: 'neutral' }
       lastVisited = row.key
-      return goTo(row, `${STATUS_LABELS[row.group]}: ${row.title} (${row.project})`)
+      return goTo(row, `${STATUS_LABELS[row.group]}: ${row.title} (${row.project})`, await focusedPath())
     })
 
     // Projects in the Projects tab's order (most urgent first), starting from the focused workspace.
@@ -497,20 +589,36 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       const current = locate(projects, await focusedPath(), lastOpened)
       const row = stepProject(projects, current, step)
       if (!row) return { answer: 'No chats on the board yet.', tone: 'neutral' }
+      return goTo(row, projectAnswer(row))
+    }
+    function projectAnswer(row: BoardRow): string {
       const place = row.emoji ? `${row.emoji} ${row.project}` : row.project
-      return goTo(row, `${place}: ${row.title} (${STATUS_LABELS[row.group]})`)
+      return `${place}: ${row.title} (${STATUS_LABELS[row.group]})`
     }
     command(NEXT_PROJECT_COMMAND, 'next project', () => goToProject(1))
     command(PREVIOUS_PROJECT_COMMAND, 'previous project', () => goToProject(-1))
 
+    // Mod+Alt+1 … 9: the Nth project in the panel picker's alphabetical order, so a project keeps
+    // its number while statuses change. Opens that project's most urgent chat.
+    for (let n = 1; n <= 9; n++) {
+      command(`${PROJECT_COMMAND_PREFIX}${n}`, `project ${n}`, async () => {
+        const projects = alphabetical(projectOrder(await getBoard(false)))
+        const row = projects[n - 1]?.rows[0]
+        if (!row) return { answer: `No project ${n}: the board has ${projects.length}.`, tone: 'neutral' }
+        return goTo(row, `${n}. ${projectAnswer(row)}`)
+      })
+    }
+
     // The chats of the current project, in the order its section lists them, wrapping round.
     async function goToChatInProject(step: 1 | -1): Promise<Answer> {
       const projects = projectOrder(await getBoard(false))
-      const current = locate(projects, await focusedPath(), lastOpened)
+      const from = await focusedPath()
+      const current = locate(projects, from, lastOpened)
       if (!current) return { answer: 'This workspace has no chat on the board.', tone: 'neutral' }
       const row = stepChat(projects, current, step)
       if (!row || row.key === current.key) return { answer: `${current.project} has one chat: ${current.title}`, tone: 'neutral' }
-      return goTo(row, `${row.title} (${STATUS_LABELS[row.group]}, ${row.project})`)
+      // `show` remembers the row even when Orca cannot select a native chat, so the next press moves on.
+      return goTo(row, `${row.title} (${STATUS_LABELS[row.group]}, ${row.project})`, from)
     }
     command(NEXT_CHAT_IN_PROJECT_COMMAND, 'next chat in project', () => goToChatInProject(1))
     command(PREVIOUS_CHAT_IN_PROJECT_COMMAND, 'previous chat in project', () => goToChatInProject(-1))
@@ -534,13 +642,20 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       SHOW_PANEL_COMMAND,
       'show panel',
       async () => {
+        const openPanel = async (key: string) =>
+          unwrap(parseCli<unknown>(await run(['plugin', 'open', key, '--panel', PANEL_ID, '--json'])))
         const key = await resolvePluginKey()
         try {
-          unwrap(parseCli<unknown>(await run(['plugin', 'open', key, '--panel', PANEL_ID, '--json'])))
+          await openPanel(key)
         } catch (error) {
-          // The key may be stale (the plugin was reinstalled under another key): look it up again next time.
+          // Most failures (a full-page view such as Settings is showing) are not about the key, so
+          // the key is kept. Only an unknown key, as after a reinstall under another key, is looked
+          // up again, and the open retried once with the new key.
+          if (!/not (found|installed)|unknown plugin|no plugin/i.test(error instanceof Error ? error.message : '')) throw error
           pluginKey = null
-          throw error
+          const fresh = await resolvePluginKey()
+          if (fresh === key) throw error
+          await openPanel(fresh)
         }
         return null
       },

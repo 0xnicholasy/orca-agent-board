@@ -27,6 +27,7 @@ import {
 } from 'orca'
 import {
   ageLabel,
+  alphabetical,
   byProject,
   STATUS_LABELS,
   type Board,
@@ -114,15 +115,16 @@ export async function refresh(force = false): Promise<void> {
 }
 
 async function openRow(row: BoardRow): Promise<void> {
-  set(current, row.key)
   try {
     const answer = await plugin.request('board.open', {
       worktreeId: row.worktreeId,
       workspaceKind: row.workspaceKind,
       path: row.path,
       hostId: row.hostId,
-      key: row.key
+      key: row.key,
+      ...(row.since ? { since: row.since } : {})
     })
+    if (answer.opened) set(current, row.key)
     set(error, answer.opened ? null : (answer.reason ?? 'Could not open that workspace.'))
   } catch (reason) {
     set(error, `Could not open that workspace: ${message(reason)}`)
@@ -137,7 +139,31 @@ export function focus({ key, project }: { key: string; project: string }): void 
   if (closed?.aborted) return
   set(current, key)
   update(collapsed, (state) => (state[`project:${project}`] ? { ...state, [`project:${project}`]: false } : state))
-  if (read(scope) !== '' && read(scope) !== project) set(scope, project)
+  // Follows only a one-project view the person can see; a remembered project that is gone shows
+  // every project, so it is forgotten rather than switched.
+  const only = read(scope)
+  if (only === '' || only === project) return
+  const onBoard = (read(board)?.groups ?? []).some((group) => group.rows.some((row) => row.project === only))
+  set(scope, onBoard ? project : '')
+}
+
+/** Closes finished projects on the board only; each comes back when a chat in it changes. */
+async function closeProjects(projects: string[]): Promise<void> {
+  try {
+    accept(await plugin.request('board.dismiss', { projects }))
+    set(error, null)
+  } catch (reason) {
+    set(error, `Could not close ${projects.length === 1 ? projects[0] : 'those projects'}: ${message(reason)}`)
+  }
+}
+
+async function restoreProjects(): Promise<void> {
+  try {
+    accept(await plugin.request('board.restore', {}))
+    set(error, null)
+  } catch (reason) {
+    set(error, `Could not show the closed projects: ${message(reason)}`)
+  }
 }
 
 export function matches(row: BoardRow, text: string): boolean {
@@ -288,7 +314,20 @@ function ProjectView({ group }: { group: ProjectGroup }) {
           <RowView key={row.key} row={row} inProject />
         ))}
       </List>
-      <ShowMore id={id} hidden={group.rows.length - shown.length} open={more} />
+      <Row justify="between" gap="xs">
+        <ShowMore id={id} hidden={group.rows.length - shown.length} open={more} />
+        {group.status === 'done' ? (
+          <Button
+            variant="ghost"
+            size="xs"
+            icon="close"
+            tooltip="Hide this finished project until one of its chats changes"
+            onPress={() => closeProjects([group.project])}
+          >
+            Close
+          </Button>
+        ) : null}
+      </Row>
     </Collapsible>
   )
 }
@@ -308,6 +347,8 @@ export default function Panel() {
     }))
     .filter(({ rows }) => rows.length > 0)
   const projects = byProject(groups.flatMap(({ rows }) => rows))
+  const finished = projects.filter((group) => group.status === 'done').map((group) => group.project)
+  const closedCount = data?.closed?.length ?? 0
 
   return (
     <Stack gap="md">
@@ -329,10 +370,11 @@ export default function Panel() {
           value={only || ALL_PROJECTS}
           options={[
             { value: ALL_PROJECTS, label: 'All projects' },
-            // Alphabetical, so a project keeps its place in the list as statuses change.
-            ...[...allProjects].sort((a, b) => a.project.localeCompare(b.project)).map((group) => ({
+            // Alphabetical, so a project keeps its place as statuses change; the number is its
+            // Cmd/Ctrl+Alt shortcut.
+            ...alphabetical(allProjects).map((group, i) => ({
               value: group.project,
-              label: group.emoji ? `${group.emoji}  ${group.project}` : group.project
+              label: `${i < 9 ? `${i + 1}. ` : ''}${group.emoji ? `${group.emoji}  ` : ''}${group.project}`
             }))
           ]}
           onChange={(value) => set(scope, value === ALL_PROJECTS ? '' : value)}
@@ -354,9 +396,25 @@ export default function Panel() {
       {data !== null && groups.length === 0 ? (
         <EmptyState
           icon="agent"
-          title={text ? 'No chats match' : 'No chats yet'}
-          description={text ? 'Try another word.' : 'Chats you start in any project show up here.'}
+          title={text ? 'No chats match' : closedCount > 0 ? 'Every project is closed' : 'No chats yet'}
+          description={
+            text ? 'Try another word.' : closedCount > 0 ? 'Closed projects come back when a chat in them changes.' : 'Chats you start in any project show up here.'
+          }
         />
+      ) : null}
+      {finished.length > 1 || closedCount > 0 ? (
+        <Row gap="xs" justify="end" wrap>
+          {finished.length > 1 ? (
+            <Button variant="ghost" size="xs" icon="close" onPress={() => closeProjects(finished)}>
+              {`Close ${finished.length} done`}
+            </Button>
+          ) : null}
+          {closedCount > 0 ? (
+            <Button variant="ghost" size="xs" tooltip={data?.closed?.join(', ')} onPress={restoreProjects}>
+              {`Show ${closedCount} closed`}
+            </Button>
+          ) : null}
+        </Row>
       ) : null}
       {groups.length > 0 ? (
         <Tabs label="Group chats by" value={mode} onChange={(value) => set(groupBy, value === 'status' ? 'status' : 'project')}>

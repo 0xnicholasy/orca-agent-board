@@ -41,6 +41,8 @@ export type Board = {
   truncated?: boolean
   /** Hosts (e.g. paired servers) the CLI could not cover, so their chats are missing. */
   missingHosts?: string[]
+  /** Finished projects the person closed, hidden until one of their chats changes. */
+  closed?: string[]
 }
 
 export type PsAgent = {
@@ -365,14 +367,15 @@ export function projectOrder(board: Board): ProjectGroup[] {
 /**
  * The chat the person is on now, for the project shortcuts: the one they last went to with a
  * shortcut or a click while it is still in the focused workspace, else the most urgent chat of the
- * focused workspace (`focusedPath`). Null when the focused workspace has no chat on the board.
+ * focused workspace (`focusedPath`), else the last opened one wherever it is. Null when neither exists.
  */
 export function locate(projects: ProjectGroup[], focusedPath: string | null, lastKey: string | null): BoardRow | null {
   const rows = projects.flatMap((project) => project.rows)
   const inFocus = (row: BoardRow) => focusedPath !== null && hasPath(pathSet([focusedPath]), row.path)
   const last = lastKey === null ? undefined : rows.find((row) => row.key === lastKey)
   if (last && (focusedPath === null || inFocus(last))) return last
-  return rows.find(inFocus) ?? null
+  // A focused workspace with no chat on the board (a terminal-only one): start from the last chat.
+  return rows.find(inFocus) ?? last ?? null
 }
 
 /**
@@ -392,4 +395,52 @@ export function stepChat(projects: ProjectGroup[], current: BoardRow | null, ste
   if (current === null) return null
   const rows = projects.find((project) => project.project === current.project)?.rows ?? []
   return stepAround(rows, rows.findIndex((row) => row.key === current.key), step)
+}
+
+/**
+ * Finished projects the person closed, by project name: when, and which chats it had then. Kept in
+ * the plugin's storage so a closed project stays closed across restarts.
+ */
+export type Dismissals = Record<string, { at: number; keys: string[] }>
+
+/** A closed project stays hidden only while every chat in it is one it had, finished, and unchanged. */
+function stillDismissed(rows: BoardRow[], entry: { at: number; keys: string[] }): boolean {
+  const keys = new Set(entry.keys)
+  return rows.every((row) => row.group === 'done' && keys.has(row.key) && row.since <= entry.at)
+}
+
+/**
+ * Leaves out the rows of closed projects. A project comes back on its own, and its entry is
+ * dropped from `live`, as soon as a chat in it starts working, wants the person, fails, finishes
+ * again, or a new chat appears. `live` is the dismissals still in force.
+ */
+export function hideDismissed(rows: BoardRow[], dismissed: Dismissals): { rows: BoardRow[]; closed: string[]; live: Dismissals } {
+  const byName = new Map<string, BoardRow[]>()
+  for (const row of rows) byName.set(row.project, [...(byName.get(row.project) ?? []), row])
+  const live: Dismissals = {}
+  for (const [project, entry] of Object.entries(dismissed)) {
+    const own = byName.get(project)
+    // A project with no chats left has nothing to hide; forget it.
+    if (own && stillDismissed(own, entry)) live[project] = entry
+  }
+  return {
+    rows: rows.filter((row) => !(row.project in live)),
+    closed: Object.keys(live).sort((a, b) => a.localeCompare(b)),
+    live
+  }
+}
+
+/** Closes each named project whose chats are all finished; others are left as they are. */
+export function dismiss(board: Board, projects: readonly string[], dismissed: Dismissals, now: number): Dismissals {
+  const next = { ...dismissed }
+  for (const group of byProject(board.groups.flatMap((g) => g.rows))) {
+    if (!projects.includes(group.project) || group.status !== 'done') continue
+    next[group.project] = { at: Math.max(now, ...group.rows.map((row) => row.since)), keys: group.rows.map((row) => row.key) }
+  }
+  return next
+}
+
+/** Projects in the picker's order: alphabetical, so a project keeps its number as statuses change. */
+export function alphabetical(projects: ProjectGroup[]): ProjectGroup[] {
+  return [...projects].sort((a, b) => a.project.localeCompare(b.project))
 }

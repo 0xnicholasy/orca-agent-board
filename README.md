@@ -48,7 +48,8 @@ project, workspace or reply.
 | -- | -- |
 | `Cmd+Shift+U` (`Ctrl+Shift+U` on Windows and Linux) | Open the next chat that needs you: Needs you first, then Failed, then finished but unread. Press again for the one after; it wraps round. Works with the panel closed. The result shows for 4 seconds in the status bar's **Agents** item (also clickable), including "No chat needs you right now." when the queue is empty. |
 | `Cmd+Alt+]` / `Cmd+Alt+[` | Next / previous project, in the Projects tab's order (most urgent first). Starts from the workspace Orca shows now and opens that project's most urgent chat; wraps round. |
-| `Cmd+Alt+.` / `Cmd+Alt+,` | Next / previous chat in the current project, wrapping round. |
+| `Cmd+Alt+1` … `Cmd+Alt+9` | Go straight to project 1 to 9, numbered as the **Project** picker lists them (alphabetical, so a number stays put). Opens that project's most urgent chat. |
+| `Cmd+Alt+.` / `Cmd+Alt+,` | Next / previous chat in the current project, wrapping round. A terminal agent's own pane gets focus. Orca gives plugins no way to select a native chat tab, so for two native chats in the same workspace the status bar names the chat and says to pick it in Orca's chat tabs. |
 | `Cmd+Shift+J` | Show the Agents panel in the right sidebar. |
 | `Tab`, `Enter` | Move between rows and section headers in the panel; Enter opens a chat or folds a section. |
 
@@ -59,6 +60,12 @@ switches to the chat's project.
 
 The **Project** picker at the top of the panel narrows the board to one project (both tabs). It is
 remembered across restarts; a remembered project with no chats left shows every project again.
+
+A project whose chats are all finished has a **Close** button at the bottom of its section, and
+**Close N done** closes every finished project at once. Closing only hides the project on the board
+and from the shortcuts; nothing changes in Orca. A closed project comes back by itself when one of
+its chats starts working, needs you, fails or gets a new reply, or a new chat starts in it.
+**Show N closed** brings every closed project back.
 
 ## Requirements
 
@@ -76,12 +83,13 @@ The plugin runs a small Node worker (Orca's `trusted-worker` profile), so Orca a
 - `workspace:read`: list your workspaces and their agent status.
 - `workspace:write`: open a workspace when you click a row or press a shortcut.
 - `agent:read`: hear agent status changes as they happen.
+- `storage:own`: remember which finished projects you closed.
 
 The worker also runs the `orca` CLI as your user, read-only (`orca worktree ps` and
 `orca repo list`), plus `orca worktree activate` when you open a Git worktree the plugin host does
 not list, and `orca plugin list` / `orca plugin open` when you press the show-panel shortcut. It
-makes no network requests. The only thing it stores is the project the panel is narrowed to, in
-Orca's plugin storage.
+makes no network requests. It stores only the project the panel is narrowed to and the finished
+projects you closed, in Orca's plugin storage.
 
 ## How it works
 

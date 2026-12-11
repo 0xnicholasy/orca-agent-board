@@ -9,6 +9,7 @@ import {
   NEXT_CHAT_IN_PROJECT_COMMAND,
   NEXT_PROJECT_COMMAND,
   PREVIOUS_PROJECT_COMMAND,
+  PROJECT_COMMAND_PREFIX,
   PUSH_DEBOUNCE_MS,
   SHOW_PANEL_COMMAND,
   REPO_TTL_MS,
@@ -456,5 +457,78 @@ test('each reload logs the chats it left out and why, so a missing chat can be t
   await worker.request('board.get', {})
   assert.ok(worker.logs.some((line) => line.includes('6 chats shown; left out: archived 1')), worker.logs.join('\n'))
   assert.ok(worker.logs.some((line) => line.includes('left out archived: "Untitled chat"')), worker.logs.join('\n'))
+  await worker.deactivate()
+})
+
+test('closing a finished project hides it from the board and the shortcuts, and survives a restart', async () => {
+  const host = focusedHost(null)
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host })
+  const after = (await worker.request('board.dismiss', { projects: ['youtube'] })) as Board
+  assert.deepEqual(after.closed, ['youtube'])
+  assert.equal(after.total, 4)
+  assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}3`)), /^No project 3: the board has 2/)
+  assert.deepEqual(Object.keys(host.data().storage.dismissed as object), ['youtube'])
+  await worker.deactivate()
+
+  // A new worker reads the closed projects back before its first board.
+  const again = await mountWorker(
+    { default: createActivate(fakeCli([]), () => NOW) },
+    { host: mockHost({ storage: host.data().storage as Record<string, never> }) }
+  )
+  assert.deepEqual(((await again.request('board.get', {})) as Board).closed, ['youtube'])
+  const restored = (await again.request('board.restore', {})) as Board
+  assert.equal(restored.total, 6)
+  assert.deepEqual(restored.closed, [])
+  await again.deactivate()
+})
+
+test('Cmd+Alt+N opens the Nth project in alphabetical order', async () => {
+  const host = focusedHost(null)
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host })
+  assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}2`)), /^2\. 🖥️ webapp-frontend: Fix flaky checkout tests/)
+  assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'ws-web' }])
+  assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}9`)), /^No project 9/)
+  await worker.deactivate()
+})
+
+test("a terminal agent's own pane gets focus; a native chat in the same workspace says to pick it in Orca", async () => {
+  const host = focusedHost('ws-web')
+  // Orca's agent list names the terminal of the working chat, matched on when it entered its state.
+  host.respond('agents.list', {
+    agents: [{ terminalId: 'term-1', title: null, agent: 'claude', state: 'working', stateStartedAt: NOW - 60_000 }]
+  })
+  host.respond('terminal.focus', { focused: true })
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host })
+  // From the failed chat (most urgent in the focused workspace) to the working one: a terminal.
+  assert.match(String(await worker.command(NEXT_CHAT_IN_PROJECT_COMMAND)), /^Landing page redesign \(Working/)
+  assert.deepEqual(host.callsOf('terminal.focus'), [{ terminalId: 'term-1' }])
+  assert.equal(host.callsOf('workspace.open').length, 0)
+  // Back to the failed chat, which has no terminal: Orca can only show the workspace.
+  const back = String(await worker.command(NEXT_CHAT_IN_PROJECT_COMMAND))
+  assert.match(back, /^Fix flaky checkout tests .*pick it in Orca's chat tabs$/)
+  assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'ws-web' }])
+  await worker.deactivate()
+})
+
+test('the show-panel shortcut keeps its key when opening fails for another reason, and re-lists an unknown key', async () => {
+  const calls: string[][] = []
+  let installed = 'local.agent-board'
+  const cli: CliRunner = async (args) => {
+    calls.push(args)
+    if (args[1] === 'list') return cliJson({ plugins: [{ pluginKey: installed, status: 'running', panels: [{ id: 'board' }] }] })
+    if (args[1] === 'open') {
+      if (args[2] !== installed) return JSON.stringify({ ok: false, error: { message: `plugin ${args[2]} not found` } })
+      return JSON.stringify({ ok: false, error: { message: 'no_workspace: a full-page view is showing' } })
+    }
+    return fakeCli([])(args)
+  }
+  const worker = await mountWorker({ default: createActivate(cli, () => NOW) }, { host: mockHost() })
+  assert.match(String(await worker.command(SHOW_PANEL_COMMAND)), /no_workspace/)
+  assert.match(String(await worker.command(SHOW_PANEL_COMMAND)), /no_workspace/)
+  assert.equal(calls.filter((args) => args[1] === 'list').length, 1, 'a non-key failure does not re-list')
+  installed = '0xnicholasy.agent-board'
+  assert.match(String(await worker.command(SHOW_PANEL_COMMAND)), /no_workspace/)
+  assert.equal(calls.filter((args) => args[1] === 'list').length, 2, 'an unknown key is looked up once more')
+  assert.deepEqual(calls.at(-1), ['plugin', 'open', '0xnicholasy.agent-board', '--panel', 'board', '--json'])
   await worker.deactivate()
 })

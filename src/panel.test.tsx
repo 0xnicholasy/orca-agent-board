@@ -31,7 +31,7 @@ test('shows each group with chat titles and project names, and opens a row', asy
   assert.ok(view.find({ text: /^🖥️ webapp-frontend · dev · (now|\d+[mhd])$/ }))
 
   await view.press({ type: 'ListItem', testId: 'chat-working' })
-  assert.deepEqual(opened, [{ worktreeId: 'repo-web::/w/frontend/stickleback', workspaceKind: 'git', path: '/w/frontend/stickleback', hostId: null, key: 'chat-working' }])
+  assert.deepEqual(opened, [{ worktreeId: 'repo-web::/w/frontend/stickleback', workspaceKind: 'git', path: '/w/frontend/stickleback', hostId: null, key: 'chat-working', since: NOW - 60_000 }])
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
   assert.deepEqual(view.warnings, [])
@@ -109,6 +109,45 @@ test('a shortcut that opens a chat marks its row and moves a one-project view to
     assert.equal(view.persisted.plugin.scope, 'webapp-frontend')
     assert.equal(view.find({ testId: 'chat-working' })?.props.current, true, view.summary().join('\n'))
     assert.equal(view.find({ text: 'Research YouTube Shorts trends' }), null)
+  } finally {
+    await view.unmount()
+  }
+})
+
+test('a finished project has a Close button; closed projects can be shown again', async () => {
+  const dismissed: unknown[] = []
+  const closedBoard = { ...board, updatedAt: board.updatedAt + 1, closed: ['youtube'] }
+  const host = mockHost({
+    requests: {
+      'board.get': () => board,
+      'board.dismiss': (input) => {
+        dismissed.push(input)
+        return closedBoard
+      },
+      'board.restore': () => ({ ...board, updatedAt: board.updatedAt + 2, closed: [] })
+    }
+  })
+  const view = await mount(panel, { host })
+  try {
+    // Only youtube is all done, so it is the only section with a Close button.
+    const closes = view.findAll({ type: 'Button', text: 'Close' })
+    assert.equal(closes.length, 1, view.summary().join('\n'))
+    await view.press(closes[0]!)
+    assert.deepEqual(dismissed, [{ projects: ['youtube'] }])
+    await view.press({ type: 'Button', text: 'Show 1 closed' })
+    assert.equal(view.find({ type: 'Button', text: /closed$/ }), null)
+  } finally {
+    await view.unmount()
+  }
+})
+
+test('the project picker numbers projects as their Cmd+Alt shortcuts', async () => {
+  const host = mockHost({ requests: { 'board.get': () => board } })
+  const view = await mount(panel, { host })
+  try {
+    const picker = view.find({ type: 'Select', label: 'Project' })
+    const labels = (picker?.props.options as { label: string }[]).map((option) => option.label)
+    assert.deepEqual(labels, ['All projects', '1. 🛠️  dev-tools', '2. 🖥️  webapp-frontend', '3. youtube'])
   } finally {
     await view.unmount()
   }
