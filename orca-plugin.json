@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-board",
   "name": "Agent Board",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Keyboard shortcuts jump to the next chat that needs you, step between projects or status groups (following the panel's tab), or go straight to project 1 to 9; finished projects can be closed from the board.",
   "author": {
     "name": "0xnicholasy",
