@@ -188,3 +188,37 @@ test('a Shortcuts section lists the keys, written for the platform Orca runs on'
     }
   }
 })
+
+test('on the Status tab the shortcut hints switch to status groups, and the tab is stored for the worker', async () => {
+  const host = mockHost({ requests: { 'board.get': () => board } })
+  const view = await mount(panel, { host })
+  try {
+    await view.select({ type: 'Tabs' }, 'status')
+    // The worker reads the tab from the plugin's storage on each shortcut press.
+    assert.equal(host.data().storage.groupBy, 'status')
+    const items = view.find({ type: 'KeyValue' })?.props.items as { label: string; value: string }[]
+    const value = (label: string) => items.find((item) => item.label === label)?.value
+    assert.equal(value('Previous / next status'), '⌥⌘[  ⌥⌘]', items.map((item) => item.label).join(' | '))
+    assert.equal(value('Go to Needs you, Failed, Working, Done'), '⌥⌘1…4')
+    assert.equal(value('Previous / next chat in status'), '⌥⌘,  ⌥⌘.')
+    assert.equal(value('Go to project 1–3'), undefined)
+    // The picker's project keys belong to the Projects tab.
+    const picker = view.find({ type: 'Select', label: 'Project' })
+    const labels = (picker?.props.options as { label: string }[]).map((option) => option.label)
+    assert.deepEqual(labels, ['All projects', '🛠️  dev-tools', '🖥️  webapp-frontend', 'youtube'])
+  } finally {
+    await view.unmount()
+  }
+})
+
+test('a shortcut into a collapsed status group opens it', async () => {
+  const host = mockHost({ requests: { 'board.get': () => board }, storage: { groupBy: 'status' } })
+  const view = await mount(panel, { host, persisted: { plugin: { collapsed: { working: true } } } })
+  try {
+    assert.equal(view.find({ testId: 'chat-working' }), null, view.summary().join('\n'))
+    await view.post('board.focus', { key: 'chat-working', project: 'webapp-frontend', group: 'working' })
+    assert.equal(view.find({ testId: 'chat-working' })?.props.current, true, view.summary().join('\n'))
+  } finally {
+    await view.unmount()
+  }
+})

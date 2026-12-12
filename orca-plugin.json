@@ -3,7 +3,7 @@
   "id": "agent-board",
   "name": "Agent Board",
   "version": "0.2.0",
-  "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Keyboard shortcuts jump to the next chat that needs you, step between projects, or go straight to project 1 to 9; finished projects can be closed from the board.",
+  "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Keyboard shortcuts jump to the next chat that needs you, step between projects or status groups (following the panel's tab), or go straight to project 1 to 9; finished projects can be closed from the board.",
   "author": {
     "name": "0xnicholasy",
     "url": "https://github.com/0xnicholasy"
@@ -50,19 +50,19 @@
       },
       {
         "id": "agents.nextProject",
-        "title": "Agents: Go to Next Project"
+        "title": "Agents: Go to Next Project (Status Group on the Status Tab)"
       },
       {
         "id": "agents.previousProject",
-        "title": "Agents: Go to Previous Project"
+        "title": "Agents: Go to Previous Project (Status Group on the Status Tab)"
       },
       {
         "id": "agents.nextChatInProject",
-        "title": "Agents: Go to Next Chat in This Project"
+        "title": "Agents: Go to Next Chat in This Project or Status Group"
       },
       {
         "id": "agents.previousChatInProject",
-        "title": "Agents: Go to Previous Chat in This Project"
+        "title": "Agents: Go to Previous Chat in This Project or Status Group"
       },
       {
         "id": "agents.showPanel",
@@ -70,19 +70,19 @@
       },
       {
         "id": "agents.project1",
-        "title": "Agents: Go to Project 1"
+        "title": "Agents: Go to Project 1 (Status Group 1 on the Status Tab)"
       },
       {
         "id": "agents.project2",
-        "title": "Agents: Go to Project 2"
+        "title": "Agents: Go to Project 2 (Status Group 2 on the Status Tab)"
       },
       {
         "id": "agents.project3",
-        "title": "Agents: Go to Project 3"
+        "title": "Agents: Go to Project 3 (Status Group 3 on the Status Tab)"
       },
       {
         "id": "agents.project4",
-        "title": "Agents: Go to Project 4"
+        "title": "Agents: Go to Project 4 (Status Group 4 on the Status Tab)"
       },
       {
         "id": "agents.project5",

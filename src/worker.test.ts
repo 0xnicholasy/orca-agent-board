@@ -8,6 +8,7 @@ import {
   NEXT_CHAT_COMMAND,
   NEXT_CHAT_IN_PROJECT_COMMAND,
   NEXT_PROJECT_COMMAND,
+  PREVIOUS_CHAT_IN_PROJECT_COMMAND,
   PREVIOUS_PROJECT_COMMAND,
   PROJECT_COMMAND_PREFIX,
   PUSH_DEBOUNCE_MS,
@@ -354,8 +355,9 @@ test('closing the chats of a workspace hides its rows at the next check, before 
 })
 
 /** A host listing every fixture workspace, with `focused` as the workspace Orca shows. */
-function focusedHost(focused: string | null) {
+function focusedHost(focused: string | null, storage: Record<string, string> = {}) {
   return mockHost({
+    storage,
     results: {
       'workspace.list': {
         workspaces: [
@@ -382,8 +384,8 @@ test('the project shortcuts step from the focused workspace to the next and prev
   assert.deepEqual(
     worker.posts.filter((p) => p.event === 'board.focus').map((p) => p.payload),
     [
-      { key: 'chat-done-new', project: 'youtube' },
-      { key: 'chat-needs', project: 'dev-tools' }
+      { key: 'chat-done-new', project: 'youtube', group: 'done' },
+      { key: 'chat-needs', project: 'dev-tools', group: 'needs-you' }
     ]
   )
   await worker.deactivate()
@@ -413,6 +415,39 @@ test('the next-chat-in-project shortcut walks the focused project, and says when
 test('with no focused workspace, next project starts at the most urgent project', async () => {
   const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host: focusedHost(null) })
   assert.match(String(await worker.command(NEXT_PROJECT_COMMAND)), /dev-tools: /)
+  await worker.deactivate()
+})
+
+test('on the Status tab the section shortcuts step through status groups instead of projects', async () => {
+  // The panel keeps its tab in the plugin's storage; the worker reads it on each press.
+  const host = focusedHost('ws-web', { groupBy: 'status' })
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host })
+  // Status tab order: Needs you, Failed, Working, Done. The focused workspace's current chat is the failed one.
+  assert.match(String(await worker.command(NEXT_PROJECT_COMMAND)), /^Working: Landing page redesign \(webapp-frontend\)/)
+  assert.match(String(await worker.command(PREVIOUS_PROJECT_COMMAND)), /^Failed: Fix flaky checkout tests/)
+  assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}1`)), /^1\. Needs you: Claude API request/)
+  assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}5`)), /^No status 5: the Status tab has 4 \(Needs you, Failed, Working, Done\)/)
+  // Done holds chats from two projects; chat-in-section walks them in the tab's order.
+  assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}4`)), /^4\. Done: /)
+  const focusPosts = () => worker.posts.filter((p) => p.event === 'board.focus').map((p) => p.payload as { key: string; group: string })
+  const doneFirst = focusPosts().at(-1)!
+  // Orca now shows the youtube workspace the shortcut opened.
+  host.respond('workspace.readContext', { workspaceId: 'ws-yt', branch: '', displayName: '', terminals: [] })
+  await worker.command(PREVIOUS_CHAT_IN_PROJECT_COMMAND)
+  const doneOther = focusPosts().at(-1)!
+  assert.equal(doneFirst.group, 'done')
+  assert.equal(doneOther.group, 'done')
+  assert.notEqual(doneOther.key, doneFirst.key)
+  await worker.deactivate()
+})
+
+test('the section shortcuts fall back to projects when the panel tab cannot be read', async () => {
+  const host = focusedHost('ws-web', { groupBy: 'status' })
+  host.respond('storage.get', () => {
+    throw new Error('storage offline')
+  })
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host })
+  assert.match(String(await worker.command(NEXT_PROJECT_COMMAND)), /^youtube: /)
   await worker.deactivate()
 })
 

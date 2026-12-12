@@ -2,7 +2,6 @@ import { execFile } from 'node:child_process'
 import type { PluginRequestInput, PluginRequestOutput } from 'orca'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
-  alphabetical,
   attentionQueue,
   buildBoard,
   dismiss,
@@ -11,14 +10,16 @@ import {
   hasPath,
   hideDismissed,
   keyLabel,
+  GROUP_BY_KEY,
   locate,
   nextAttention,
+  numberedSections,
   parseDismissals,
   pathSet,
   parseCli,
-  projectOrder,
-  stepChat,
-  stepProject,
+  sections,
+  stepInSection,
+  stepSection,
   SHORTCUT_KEYS,
   STATUS_LABELS,
   titleOf,
@@ -27,6 +28,7 @@ import {
   type BoardRow,
   type Dismissals,
   type DropReason,
+  type GroupBy,
   type GroupId,
   type PsResult,
   type Repo
@@ -118,7 +120,7 @@ export const PREVIOUS_PROJECT_COMMAND = 'agents.previousProject'
 export const NEXT_CHAT_IN_PROJECT_COMMAND = 'agents.nextChatInProject'
 export const PREVIOUS_CHAT_IN_PROJECT_COMMAND = 'agents.previousChatInProject'
 export const SHOW_PANEL_COMMAND = 'agents.showPanel'
-/** `agents.project1` … `agents.project9`: the Nth project in the picker's alphabetical order. */
+/** `agents.project1` … `agents.project9`: the Nth project in the picker's alphabetical order, or on the Status tab the Nth status group. */
 export const PROJECT_COMMAND_PREFIX = 'agents.project'
 /** Plugin storage key for closed finished projects. */
 const DISMISSED_KEY = 'dismissed'
@@ -575,7 +577,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       const result = await show({ ...row, since: row.since || undefined })
       if (!result.opened) return { answer: result.reason ?? 'Could not open that chat.', tone: 'danger' }
       try {
-        orca.panels.post('board.focus', { key: row.key, project: row.project })
+        orca.panels.post('board.focus', { key: row.key, project: row.project, group: row.group })
       } catch (error) {
         orca.log(`focus push failed: ${error instanceof Error ? error.message : String(error)}`)
       }
@@ -615,46 +617,77 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       return goTo(row, `${STATUS_LABELS[row.group]}: ${row.title} (${row.project})`, await focusedPath())
     })
 
-    // Projects in the Projects tab's order (most urgent first), starting from the focused workspace.
-    // Each press opens the next project's most urgent chat, wrapping round.
-    async function goToProject(step: 1 | -1): Promise<Answer> {
-      const projects = projectOrder(await getBoard(false))
-      const from = await focusedPath()
-      const row = stepProject(projects, locate(projects, from, lastOpened), step)
-      if (!row) return { answer: 'No chats on the board yet.', tone: 'neutral' }
-      return goTo(row, projectAnswer(row), from)
+    /**
+     * The panel's tab, which the section shortcuts follow: next/previous, 1 to 9 and chat-in-section
+     * step through projects on the Projects tab and through status groups on the Status tab. The
+     * panel keeps its tab in the plugin's storage, so this holds while the panel is closed too.
+     */
+    async function tab(): Promise<GroupBy> {
+      try {
+        const { value } = await orca.host.call('storage.get', { key: GROUP_BY_KEY })
+        return value === 'status' ? 'status' : 'project'
+      } catch (error) {
+        orca.log(`panel tab unavailable, using Projects: ${error instanceof Error ? error.message : String(error)}`)
+        return 'project'
+      }
     }
     function projectAnswer(row: BoardRow): string {
       const place = row.emoji ? `${row.emoji} ${row.project}` : row.project
       return `${place}: ${row.title} (${STATUS_LABELS[row.group]})`
     }
-    command(NEXT_PROJECT_COMMAND, 'next project', () => goToProject(1))
-    command(PREVIOUS_PROJECT_COMMAND, 'previous project', () => goToProject(-1))
+    function statusAnswer(row: BoardRow): string {
+      return `${STATUS_LABELS[row.group]}: ${row.title} (${row.project})`
+    }
+    const sectionAnswer = (row: BoardRow, by: GroupBy) => (by === 'project' ? projectAnswer(row) : statusAnswer(row))
 
-    // Mod+Alt+1 … 9: the Nth project in the panel picker's alphabetical order, so a project keeps
-    // its number while statuses change. Opens that project's most urgent chat.
+    // Sections in the tab's order (projects most urgent first, or Needs you, Failed, Working, Done),
+    // starting from the focused workspace. Each press opens the next section's first chat, wrapping round.
+    async function goToSection(step: 1 | -1): Promise<Answer> {
+      const [by, board] = await Promise.all([tab(), getBoard(false)])
+      const list = sections(board, by)
+      const from = await focusedPath()
+      const row = stepSection(list, locate(list, from, lastOpened), by, step)
+      if (!row) return { answer: 'No chats on the board yet.', tone: 'neutral' }
+      return goTo(row, sectionAnswer(row, by), from)
+    }
+    command(NEXT_PROJECT_COMMAND, 'next section', () => goToSection(1))
+    command(PREVIOUS_PROJECT_COMMAND, 'previous section', () => goToSection(-1))
+
+    // Mod+Alt+1 … 9: the Nth project in the panel picker's alphabetical order, or on the Status tab
+    // the Nth status group, so a number keeps its meaning while statuses change.
     for (let n = 1; n <= 9; n++) {
-      command(`${PROJECT_COMMAND_PREFIX}${n}`, `project ${n}`, async () => {
-        const projects = alphabetical(projectOrder(await getBoard(false)))
-        const row = projects[n - 1]?.rows[0]
-        if (!row) return { answer: `No project ${n}: the board has ${projects.length}.`, tone: 'neutral' }
-        return goTo(row, `${n}. ${projectAnswer(row)}`, await focusedPath())
+      command(`${PROJECT_COMMAND_PREFIX}${n}`, `section ${n}`, async () => {
+        const [by, board] = await Promise.all([tab(), getBoard(false)])
+        const list = numberedSections(board, by)
+        const section = list[n - 1]
+        if (!section) {
+          return by === 'project'
+            ? { answer: `No project ${n}: the board has ${list.length}.`, tone: 'neutral' }
+            : { answer: `No status ${n}: the Status tab has ${list.length} (${list.map((s) => STATUS_LABELS[s.id as GroupId]).join(', ')}).`, tone: 'neutral' }
+        }
+        const row = section.rows[0]
+        if (!row) return { answer: `No chat in ${STATUS_LABELS[section.id as GroupId]}.`, tone: 'neutral' }
+        return goTo(row, `${n}. ${sectionAnswer(row, by)}`, await focusedPath())
       })
     }
 
-    // The chats of the current project, in the order its section lists them, wrapping round.
-    async function goToChatInProject(step: 1 | -1): Promise<Answer> {
-      const projects = projectOrder(await getBoard(false))
+    // The chats of the current section, in the order the tab lists them, wrapping round.
+    async function goToChatInSection(step: 1 | -1): Promise<Answer> {
+      const [by, board] = await Promise.all([tab(), getBoard(false)])
+      const list = sections(board, by)
       const from = await focusedPath()
-      const current = locate(projects, from, lastOpened)
+      const current = locate(list, from, lastOpened)
       if (!current) return { answer: 'This workspace has no chat on the board.', tone: 'neutral' }
-      const row = stepChat(projects, current, step)
-      if (!row || row.key === current.key) return { answer: `${current.project} has one chat: ${current.title}`, tone: 'neutral' }
+      const row = stepInSection(list, current, by, step)
+      if (!row || row.key === current.key) {
+        const place = by === 'project' ? current.project : STATUS_LABELS[current.group]
+        return { answer: `${place} has one chat: ${current.title}`, tone: 'neutral' }
+      }
       // `show` remembers the row even when Orca cannot select a native chat, so the next press moves on.
       return goTo(row, `${row.title} (${STATUS_LABELS[row.group]}, ${row.project})`, from)
     }
-    command(NEXT_CHAT_IN_PROJECT_COMMAND, 'next chat in project', () => goToChatInProject(1))
-    command(PREVIOUS_CHAT_IN_PROJECT_COMMAND, 'previous chat in project', () => goToChatInProject(-1))
+    command(NEXT_CHAT_IN_PROJECT_COMMAND, 'next chat in section', () => goToChatInSection(1))
+    command(PREVIOUS_CHAT_IN_PROJECT_COMMAND, 'previous chat in section', () => goToChatInSection(-1))
 
     // Plugins cannot show a sidebar panel through the host API, but the `orca` CLI can. The plugin's
     // key differs between an installed copy and a development one, so it is looked up once.

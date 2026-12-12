@@ -14,8 +14,10 @@ import {
   pathSet,
   projectOrder,
   stepAround,
-  stepChat,
-  stepProject,
+  numberedSections,
+  sections,
+  stepInSection,
+  stepSection,
   titleOf,
   unwrap,
   type DropReason,
@@ -189,20 +191,20 @@ test('stepping wraps round both ends and starts at the matching end with nothing
 })
 
 test('project shortcuts step through projects in the Projects tab order from the focused workspace', () => {
-  const projects = projectOrder(board)
-  assert.deepEqual(projects.map((p) => p.project), ['dev-tools', 'webapp-frontend', 'youtube'])
+  const projects = sections(board, 'project')
+  assert.deepEqual(projects.map((p) => p.id), ['dev-tools', 'webapp-frontend', 'youtube'])
   // The focused workspace picks the current chat: its most urgent one.
   const here = locate(projects, '/w/frontend/stickleback/', null)
   assert.equal(here?.key, 'chat-failed')
-  assert.equal(stepProject(projects, here, 1)?.key, 'chat-done-new')
-  assert.equal(stepProject(projects, here, -1)?.key, 'chat-needs')
+  assert.equal(stepSection(projects, here, 'project', 1)?.key, 'chat-done-new')
+  assert.equal(stepSection(projects, here, 'project', -1)?.key, 'chat-needs')
   // From the last project, next wraps to the first.
-  assert.equal(stepProject(projects, locate(projects, '/w/youtube', null), 1)?.key, 'chat-needs')
+  assert.equal(stepSection(projects, locate(projects, '/w/youtube', null), 'project', 1)?.key, 'chat-needs')
   // A workspace with no chat on the board: next starts at the top, previous at the bottom.
   const nowhere = locate(projects, '/w/elsewhere', null)
   assert.equal(nowhere, null)
-  assert.equal(stepProject(projects, nowhere, 1)?.key, 'chat-needs')
-  assert.equal(stepProject(projects, nowhere, -1)?.key, 'chat-done-new')
+  assert.equal(stepSection(projects, nowhere, 'project', 1)?.key, 'chat-needs')
+  assert.equal(stepSection(projects, nowhere, 'project', -1)?.key, 'chat-done-new')
 })
 
 test('the chat last opened from the board stays current only while its workspace has focus', () => {
@@ -216,16 +218,16 @@ test('the chat last opened from the board stays current only while its workspace
 })
 
 test('chat-in-project shortcuts walk the current project only, wrapping round', () => {
-  const projects = projectOrder(board)
+  const projects = sections(board, 'project')
   const failed = locate(projects, '/w/frontend/stickleback', null)
-  assert.equal(stepChat(projects, failed, 1)?.key, 'chat-working')
-  assert.equal(stepChat(projects, failed, -1)?.key, 'chat-working')
+  assert.equal(stepInSection(projects, failed, 'project', 1)?.key, 'chat-working')
+  assert.equal(stepInSection(projects, failed, 'project', -1)?.key, 'chat-working')
   const working = locate(projects, '/w/frontend/stickleback', 'chat-working')
-  assert.equal(stepChat(projects, working, 1)?.key, 'chat-failed')
+  assert.equal(stepInSection(projects, working, 'project', 1)?.key, 'chat-failed')
   // A project with one chat steps back onto it; no current chat gives nothing.
-  const one = projects.map((p) => (p.project === 'dev-tools' ? { ...p, rows: p.rows.slice(0, 1) } : p))
-  assert.equal(stepChat(one, locate(one, '/w/dev-tools/sockeye', null), 1)?.key, 'chat-needs')
-  assert.equal(stepChat(projects, null, 1), null)
+  const one = projects.map((p) => (p.id === 'dev-tools' ? { ...p, rows: p.rows.slice(0, 1) } : p))
+  assert.equal(stepInSection(one, locate(one, '/w/dev-tools/sockeye', null), 'project', 1)?.key, 'chat-needs')
+  assert.equal(stepInSection(projects, null, 'project', 1), null)
 })
 
 test('closing a finished project hides it until one of its chats changes or a new one starts', () => {
@@ -254,6 +256,25 @@ test('closing a finished project hides it until one of its chats changes or a ne
   assert.deepEqual(Object.keys(absent.live), ['youtube'])
   assert.deepEqual(absent.closed, [])
   assert.deepEqual(hideDismissed(rows, absent.live).closed, ['youtube'])
+})
+
+test('on the Status tab the section shortcuts step through status groups, skipping empty ones', () => {
+  const groups = sections(board, 'status')
+  assert.deepEqual(groups.map((g) => g.id), ['needs-you', 'failed', 'working', 'done'])
+  // The focused workspace's most urgent chat is the failed one: its group is the current one.
+  const here = locate(groups, '/w/frontend/stickleback', null)
+  assert.equal(here?.key, 'chat-failed')
+  assert.equal(stepSection(groups, here, 'status', 1)?.key, 'chat-working')
+  assert.equal(stepSection(groups, here, 'status', -1)?.key, 'chat-needs')
+  // Same chat, same project: on the Projects tab it would stay in webapp-frontend.
+  assert.equal(stepInSection(groups, here, 'status', 1)?.key, 'chat-failed')
+  // Inside Done, chats from different projects are walked in the tab's order.
+  const done = groups.find((g) => g.id === 'done')!.rows
+  assert.equal(stepInSection(groups, done[0]!, 'status', 1)?.key, done[1]!.key)
+  // An empty group is skipped by next/previous but keeps its number.
+  const noFailed = { ...board, groups: board.groups.map((g) => (g.id === 'failed' ? { ...g, rows: [] } : g)) }
+  assert.equal(stepSection(sections(noFailed, 'status'), done[0]!, 'status', 1)?.key, 'chat-needs')
+  assert.deepEqual(numberedSections(noFailed, 'status').map((g) => [g.id, g.rows.length]), [['needs-you', 1], ['failed', 0], ['working', 1], ['done', 3]])
 })
 
 test('project numbers follow alphabetical order, as the picker lists them', () => {

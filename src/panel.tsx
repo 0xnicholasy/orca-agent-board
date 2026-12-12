@@ -30,12 +30,15 @@ import {
   ageLabel,
   alphabetical,
   byProject,
+  GROUP_BY_KEY,
   keyLabel,
   SHORTCUT_KEYS,
   STATUS_LABELS,
+  STATUS_ORDER,
   type Board,
   type BoardGroup,
   type BoardRow,
+  type GroupBy,
   type GroupId,
   type ProjectGroup
 } from './board'
@@ -65,8 +68,8 @@ const query = atom('query', '', { persist: 'plugin' })
 const expanded = atom<Record<string, boolean>>({})
 /** Collapsed project and status sections, remembered across restarts. */
 const collapsed = atom<Record<string, boolean>>('collapsed', {}, { persist: 'plugin' })
-export type GroupBy = 'project' | 'status'
-const groupBy = atom<GroupBy>('groupBy', 'project', { persist: 'plugin' })
+/** The tab showing. Kept in the plugin's storage, where the worker reads it: the section shortcuts follow it. */
+const groupBy = atom<GroupBy>(GROUP_BY_KEY, 'project', { persist: 'storage' })
 /** The one project the panel shows, or '' for every project; remembered across restarts. */
 const scope = atom('scope', '', { persist: 'plugin' })
 /** The picker's value for every project: Orca's Select refuses an empty option value. */
@@ -135,13 +138,26 @@ async function openRow(row: BoardRow): Promise<void> {
 }
 
 /**
- * A shortcut opened a chat: mark it, open its project's section, and when the panel shows one
- * project, switch to that chat's project so the panel follows the keyboard.
+ * A shortcut opened a chat: mark it, open its project's section and its status group (past "Show
+ * more" too), and when the panel shows one project, switch to that chat's project so the panel
+ * follows the keyboard.
  */
-export function focus({ key, project }: { key: string; project: string }): void {
+export function focus({ key, project, group }: { key: string; project: string; group?: GroupId }): void {
   if (closed?.aborted) return
   set(current, key)
-  update(collapsed, (state) => (state[`project:${project}`] ? { ...state, [`project:${project}`]: false } : state))
+  const projectId = `project:${project}`
+  const ids = group ? [projectId, group] : [projectId]
+  update(collapsed, (state) => (ids.some((id) => state[id]) ? { ...state, ...Object.fromEntries(ids.map((id) => [id, false])) } : state))
+  // Counted over every chat: a search or a one-project view only moves the chat up, never down.
+  const groups = read(board)?.groups ?? []
+  const at = (rows: readonly BoardRow[] | undefined) => (rows ?? []).findIndex((row) => row.key === key)
+  const hidden = [
+    ...(at(byProject(groups.flatMap((g) => g.rows)).find((p) => p.project === project)?.rows) >= PROJECT_PAGE ? [projectId] : []),
+    ...(group && at(groups.find((g) => g.id === group)?.rows) >= PAGE ? [group] : [])
+  ]
+  if (hidden.some((id) => read(expanded)[id] !== true)) {
+    update(expanded, (state) => ({ ...state, ...Object.fromEntries(hidden.map((id) => [id, true])) }))
+  }
   // Follows only a one-project view the person can see; a remembered project that is gone shows
   // every project, so it is forgotten rather than switched.
   const only = read(scope)
@@ -410,11 +426,11 @@ export default function Panel() {
                 value={only || ALL_PROJECTS}
                 options={[
                   { value: ALL_PROJECTS, label: 'All projects' },
-                  // Alphabetical, so a project keeps its place as statuses change; the first nine show
-                  // the shortcut that opens them.
+                  // Alphabetical, so a project keeps its place as statuses change. On the Projects tab
+                  // the first nine show the shortcut that opens them; on the Status tab it opens a status.
                   ...alphabetical(allProjects).map((group, i) => ({
                     value: group.project,
-                    label: `${group.emoji ? `${group.emoji}  ` : ''}${group.project}${i < 9 ? `   ${key(SHORTCUT_KEYS.project(i + 1))}` : ''}`
+                    label: `${group.emoji ? `${group.emoji}  ` : ''}${group.project}${mode === 'project' && i < 9 ? `   ${key(SHORTCUT_KEYS.project(i + 1))}` : ''}`
                   }))
                 ]}
                 onChange={(value) => set(scope, value === ALL_PROJECTS ? '' : value)}
@@ -480,29 +496,32 @@ export default function Panel() {
           </Button>
         </Row>
       ) : null}
-      {data !== null ? <Shortcuts mac={mac} projects={Math.min(allProjects.length, 9)} /> : null}
+      {data !== null ? <Shortcuts mac={mac} mode={mode} projects={Math.min(allProjects.length, 9)} /> : null}
     </Stack>
   )
 }
 
 /**
  * The keyboard shortcuts, as Orca binds them by default (rebinding them in Orca's keyboard settings
- * is not visible to plugins). Collapsing is remembered.
+ * is not visible to plugins). The section shortcuts follow the tab: projects on the Projects tab,
+ * status groups on the Status tab. Collapsing is remembered.
  */
-function Shortcuts({ mac, projects }: { mac: boolean; projects: number }) {
+function Shortcuts({ mac, mode, projects }: { mac: boolean; mode: GroupBy; projects: number }) {
   const key = (combo: string) => keyLabel(combo, mac)
   const pair = (a: string, b: string) => `${key(a)}  ${key(b)}`
+  const range = (n: number) => (n === 1 ? key(SHORTCUT_KEYS.project(1)) : `${key(SHORTCUT_KEYS.project(1))}…${n}`)
+  const numbered =
+    mode === 'status'
+      ? [{ label: `Go to ${STATUS_ORDER.map((id) => STATUS_LABELS[id]).join(', ')}`, value: range(STATUS_ORDER.length) }]
+      : projects > 0
+        ? [{ label: projects === 1 ? 'Go to project 1' : `Go to project 1–${projects}`, value: range(projects) }]
+        : []
+  const section = mode === 'status' ? 'status' : 'project'
   const items = [
     { label: 'Next chat that needs you', value: key(SHORTCUT_KEYS.nextChat) },
-    { label: 'Previous / next project', value: pair(SHORTCUT_KEYS.previousProject, SHORTCUT_KEYS.nextProject) },
-    ...(projects > 0
-      ? [
-          projects === 1
-            ? { label: 'Go to project 1', value: key(SHORTCUT_KEYS.project(1)) }
-            : { label: `Go to project 1–${projects}`, value: `${key(SHORTCUT_KEYS.project(1))}…${projects}` }
-        ]
-      : []),
-    { label: 'Previous / next chat in project', value: pair(SHORTCUT_KEYS.previousChatInProject, SHORTCUT_KEYS.nextChatInProject) },
+    { label: `Previous / next ${section}`, value: pair(SHORTCUT_KEYS.previousProject, SHORTCUT_KEYS.nextProject) },
+    ...numbered,
+    { label: `Previous / next chat in ${section}`, value: pair(SHORTCUT_KEYS.previousChatInProject, SHORTCUT_KEYS.nextChatInProject) },
     { label: 'Show this panel', value: key(SHORTCUT_KEYS.showPanel) }
   ]
   return (

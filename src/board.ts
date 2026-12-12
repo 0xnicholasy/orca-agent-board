@@ -302,6 +302,8 @@ export type ProjectGroup = {
 }
 
 export const STATUS_LABELS = GROUP_LABELS
+/** The status groups in the Status tab's order; Cmd+Alt+1 to 4 open them on that tab. */
+export const STATUS_ORDER: readonly GroupId[] = GROUP_ORDER
 
 /**
  * Regroups the board by project, the way herdr rolls each workspace up to its most urgent agent:
@@ -366,13 +368,36 @@ export function projectOrder(board: Board): ProjectGroup[] {
   return byProject(board.groups.flatMap((group) => group.rows))
 }
 
+/** How the panel groups chats: its Projects or Status tab. The section shortcuts follow it. */
+export type GroupBy = 'project' | 'status'
+/** Plugin storage key holding the panel's tab, shared by the panel and the worker. */
+export const GROUP_BY_KEY = 'groupBy'
+
+/** One section of a panel tab: a project on the Projects tab, a status group on the Status tab. */
+export type Section = { id: string; rows: BoardRow[] }
+
 /**
- * The chat the person is on now, for the project shortcuts: the one they last went to with a
+ * A tab's sections in the order it lists them: projects most urgent first, or the status groups
+ * that have chats (Needs you, Failed, Working, Done).
+ */
+export function sections(board: Board, by: GroupBy): Section[] {
+  return by === 'project'
+    ? projectOrder(board).map((project) => ({ id: project.project, rows: project.rows }))
+    : board.groups.filter((group) => group.rows.length > 0).map((group) => ({ id: group.id, rows: group.rows }))
+}
+
+/** The section a chat sits in on a tab: its project, or its status group. */
+export function sectionOf(row: BoardRow, by: GroupBy): string {
+  return by === 'project' ? row.project : row.group
+}
+
+/**
+ * The chat the person is on now, for the section shortcuts: the one they last went to with a
  * shortcut or a click while it is still in the focused workspace, else the most urgent chat of the
  * focused workspace (`focusedPath`), else the last opened one wherever it is. Null when neither exists.
  */
-export function locate(projects: ProjectGroup[], focusedPath: string | null, lastKey: string | null): BoardRow | null {
-  const rows = projects.flatMap((project) => project.rows)
+export function locate(sections: readonly { rows: BoardRow[] }[], focusedPath: string | null, lastKey: string | null): BoardRow | null {
+  const rows = sections.flatMap((section) => section.rows)
   const inFocus = (row: BoardRow) => focusedPath !== null && hasPath(pathSet([focusedPath]), row.path)
   const last = lastKey === null ? undefined : rows.find((row) => row.key === lastKey)
   if (last && (focusedPath === null || inFocus(last))) return last
@@ -381,22 +406,33 @@ export function locate(projects: ProjectGroup[], focusedPath: string | null, las
 }
 
 /**
- * Where the next- and previous-project shortcuts go: the most urgent chat of the project `step`
- * places from the current one, wrapping round. With no current project, forward starts at the top.
+ * Where the next- and previous-section shortcuts go: the first chat of the section `step` places
+ * from the current chat's section, wrapping round. With no current chat, forward starts at the top.
  */
-export function stepProject(projects: ProjectGroup[], current: BoardRow | null, step: 1 | -1): BoardRow | null {
-  const at = current === null ? -1 : projects.findIndex((project) => project.project === current.project)
-  return stepAround(projects, at, step)?.rows[0] ?? null
+export function stepSection(sections: Section[], current: BoardRow | null, by: GroupBy, step: 1 | -1): BoardRow | null {
+  const at = current === null ? -1 : sections.findIndex((section) => section.id === sectionOf(current, by))
+  return stepAround(sections, at, step)?.rows[0] ?? null
 }
 
 /**
- * Where the next- and previous-chat-in-project shortcuts go: the chat `step` places from the
- * current one inside its project, wrapping round. Null with no current project.
+ * Where the next- and previous-chat-in-section shortcuts go: the chat `step` places from the
+ * current one inside its section, wrapping round. Null with no current chat.
  */
-export function stepChat(projects: ProjectGroup[], current: BoardRow | null, step: 1 | -1): BoardRow | null {
+export function stepInSection(sections: Section[], current: BoardRow | null, by: GroupBy, step: 1 | -1): BoardRow | null {
   if (current === null) return null
-  const rows = projects.find((project) => project.project === current.project)?.rows ?? []
+  const rows = sections.find((section) => section.id === sectionOf(current, by))?.rows ?? []
   return stepAround(rows, rows.findIndex((row) => row.key === current.key), step)
+}
+
+/**
+ * The section Cmd+Alt+N opens: the Nth project in the picker's alphabetical order, or the Nth status
+ * group (1 Needs you, 2 Failed, 3 Working, 4 Done). Numbers never shift as chats change, so a
+ * status group with no chats is still counted; its `rows` are then empty.
+ */
+export function numberedSections(board: Board, by: GroupBy): Section[] {
+  return by === 'project'
+    ? alphabetical(projectOrder(board)).map((project) => ({ id: project.project, rows: project.rows }))
+    : GROUP_ORDER.map((id) => ({ id, rows: board.groups.find((group) => group.id === id)?.rows ?? [] }))
 }
 
 /**

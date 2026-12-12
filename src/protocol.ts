@@ -1,5 +1,5 @@
 // The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
-import type { Board } from './board'
+import type { Board, GroupId } from './board'
 
 export {}
 
@@ -42,7 +42,7 @@ declare module 'orca' {
      * removed. Panels draw it at once instead of waiting for their next request.
      */
     'board.changed': Board
-    /** A shortcut opened this chat: panels mark it and bring its project into view. */
-    'board.focus': { key: string; project: string }
+    /** A shortcut opened this chat: panels mark it and bring its project and status group into view. */
+    'board.focus': { key: string; project: string; group?: GroupId }
   }
 }

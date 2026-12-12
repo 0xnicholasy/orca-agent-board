@@ -10,6 +10,6 @@ export default defineCheck({
   demo: { requests: { 'board.get': buildBoard(demoPs, demoRepos, Date.now()) } },
   'demo-status': {
     requests: { 'board.get': buildBoard(demoPs, demoRepos, Date.now()) },
-    persisted: { plugin: { groupBy: 'status' } }
+    storage: { groupBy: 'status' }
   }
 })

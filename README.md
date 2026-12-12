@@ -45,21 +45,23 @@ project, workspace or reply.
 
 ## Shortcuts
 
-The panel lists these keys in a **Shortcuts** section at the bottom (collapsible), written for your platform, and the Project picker shows each project's jump key next to its name. Keys you rebind in Orca's keyboard settings still show their defaults there, since plugins cannot read the bindings.
+The panel lists these keys in a **Shortcuts** section at the bottom (collapsible), written for your platform, and on the Projects tab the Project picker shows each project's jump key next to its name.
+
+The section keys (next / previous, 1 to 9, chat in section) follow the panel's tab: on the **Projects** tab they move between projects, on the **Status** tab between Needs you, Failed, Working and Done. The panel remembers its tab, so this holds with the panel closed. Keys you rebind in Orca's keyboard settings still show their defaults there, since plugins cannot read the bindings.
 
 | Keys | What it does |
 | -- | -- |
 | `Cmd+Shift+U` (`Ctrl+Shift+U` on Windows and Linux) | Open the next chat that needs you: Needs you first, then Failed, then finished but unread. Press again for the one after; it wraps round. Works with the panel closed. The result shows for 4 seconds in the status bar's **Agents** item (also clickable), including "No chat needs you right now." when the queue is empty. |
-| `Cmd+Alt+]` / `Cmd+Alt+[` | Next / previous project, in the Projects tab's order (most urgent first). Starts from the workspace Orca shows now and opens that project's most urgent chat; wraps round. |
-| `Cmd+Alt+1` … `Cmd+Alt+9` | Go straight to project 1 to 9, numbered as the **Project** picker lists them (alphabetical, so a number changes only when a project is added, closed or gone). Opens that project's most urgent chat. |
-| `Cmd+Alt+.` / `Cmd+Alt+,` | Next / previous chat in the current project, wrapping round. A terminal agent's own pane gets focus. Orca gives plugins no way to select a native chat tab, so for two native chats in the same workspace the status bar names the chat and says to pick it in Orca's chat tabs. |
+| `Cmd+Alt+]` / `Cmd+Alt+[` | Next / previous section: a project on the Projects tab (most urgent first), a status group on the Status tab (empty ones skipped). Starts from the chat in the workspace Orca shows now and opens the section's first chat; wraps round. |
+| `Cmd+Alt+1` … `Cmd+Alt+9` | Projects tab: go straight to project 1 to 9, numbered as the **Project** picker lists them (alphabetical, so a number changes only when a project is added, closed or gone). Status tab: `1` Needs you, `2` Failed, `3` Working, `4` Done. Opens the section's first chat. |
+| `Cmd+Alt+.` / `Cmd+Alt+,` | Next / previous chat in the current section (the project, or on the Status tab the status group), wrapping round. A terminal agent's own pane gets focus. Orca gives plugins no way to select a native chat tab, so for two native chats in the same workspace the status bar names the chat and says to pick it in Orca's chat tabs. |
 | `Cmd+Shift+J` | Show the Agents panel in the right sidebar. |
 | `Tab`, `Enter` | Move between rows and section headers in the panel; Enter opens a chat or folds a section. |
 
 On Windows and Linux, `Cmd` is `Ctrl` and `Alt` is `Alt`. Every shortcut is also in the command
 palette under "Agents:", and each key can be changed in Orca's keyboard shortcut settings. A shortcut
-that opens a chat also marks its row in the panel; when the panel is narrowed to one project, it
-switches to the chat's project.
+that opens a chat also marks its row in the panel and unfolds its section; when the panel is narrowed
+to one project, it switches to the chat's project.
 
 The **Project** picker at the top of the panel narrows the board to one project (both tabs). It is
 remembered across restarts; a remembered project with no chats left shows every project again.
@@ -100,7 +102,7 @@ projects you closed, in Orca's plugin storage.
 - `src/worker.ts` runs `orca worktree ps --json` and `orca repo list --json`. The CLI is the only
   source that lists Orca's native chat sessions with their titles; the plugin host API's
   `agents.list` covers terminal agents only.
-- `src/board.ts` turns that output into groups (pure functions, covered by `src/board.test.ts`), including the project and chat stepping the shortcuts use.
+- `src/board.ts` turns that output into groups (pure functions, covered by `src/board.test.ts`), including the project, status-group and chat stepping the shortcuts use.
 - `src/panel.tsx` draws a section per project, or the status groups on the Status tab.
 - Status changes are instant. The worker listens to Orca's `agent.status.changed` event, moves the
   chat's row to its new group at once and pushes the board to open panels, with no CLI run. A later
