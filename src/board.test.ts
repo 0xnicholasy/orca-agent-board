@@ -16,6 +16,7 @@ import {
   stepAround,
   numberedSections,
   sections,
+  shownChat,
   stepInSection,
   stepSection,
   titleOf,
@@ -275,6 +276,23 @@ test('on the Status tab the section shortcuts step through status groups, skippi
   const noFailed = { ...board, groups: board.groups.map((g) => (g.id === 'failed' ? { ...g, rows: [] } : g)) }
   assert.equal(stepSection(sections(noFailed, 'status'), done[0]!, 'status', 1)?.key, 'chat-needs')
   assert.deepEqual(numberedSections(noFailed, 'status').map((g) => [g.id, g.rows.length]), [['needs-you', 1], ['failed', 0], ['working', 1], ['done', 3]])
+})
+
+test('the shown chat follows the focused workspace and is never a guess', () => {
+  const rows = board.groups.flatMap((g) => g.rows)
+  // Before Orca reports focus: the last opened chat, if it is still on the board.
+  assert.equal(shownChat(rows, undefined, 'chat-working'), 'chat-working')
+  assert.equal(shownChat(rows, undefined, 'chat-gone'), null)
+  // The last opened chat while its workspace has focus.
+  assert.equal(shownChat(rows, { path: '/w/frontend/stickleback/' }, 'chat-working'), 'chat-working')
+  // Moved to a workspace with two chats: Orca does not say which tab shows.
+  assert.equal(shownChat(rows, { path: '/w/youtube' }, 'chat-working'), null)
+  // A workspace with one chat: that one.
+  const single = rows.filter((row) => row.key !== 'chat-done-old')
+  assert.equal(shownChat(single, { path: '/w/youtube' }, 'chat-working'), 'chat-done-new')
+  // No workspace focused, or one with no chat on the board.
+  assert.equal(shownChat(rows, { path: null }, 'chat-working'), null)
+  assert.equal(shownChat(rows, { path: '/w/elsewhere' }, null), null)
 })
 
 test('project numbers follow alphabetical order, as the picker lists them', () => {

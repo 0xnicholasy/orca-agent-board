@@ -222,3 +222,16 @@ test('a shortcut into a collapsed status group opens it', async () => {
     await view.unmount()
   }
 })
+
+test('the marked row is the chat the worker says Orca shows, and moves when that changes', async () => {
+  const host = mockHost({ requests: { 'board.get': () => ({ ...board, current: 'chat-working' }) } })
+  const view = await mount(panel, { host })
+  try {
+    assert.equal(view.find({ testId: 'chat-working' })?.props.current, true, view.summary().join('\n'))
+    // The person moved in Orca to a workspace whose showing chat is unknown: no row stays marked.
+    await view.post('board.changed', { ...board, updatedAt: board.updatedAt + 1, current: null })
+    assert.equal(view.find({ testId: 'chat-working' })?.props.current, false)
+  } finally {
+    await view.unmount()
+  }
+})

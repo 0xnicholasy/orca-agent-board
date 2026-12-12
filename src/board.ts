@@ -45,6 +45,8 @@ export type Board = {
   closed?: string[]
   /** Whether Orca runs on macOS, so shortcut hints say ⌘ and ⌥ instead of Ctrl and Alt. */
   mac?: boolean
+  /** The chat Orca shows now, as far as a plugin can tell (see `shownChat`); the panel marks its row. */
+  current?: string | null
 }
 
 export type PsAgent = {
@@ -403,6 +405,23 @@ export function locate(sections: readonly { rows: BoardRow[] }[], focusedPath: s
   if (last && (focusedPath === null || inFocus(last))) return last
   // A focused workspace with no chat on the board (a terminal-only one): start from the last chat.
   return rows.find(inFocus) ?? last ?? null
+}
+
+/**
+ * The chat Orca shows now, for the panel's marked row: the chat last opened from the board while
+ * its workspace still has focus, else the focused workspace's only chat. Null when no workspace has
+ * focus, or the focused one has no chat on the board, or several and none was opened from the
+ * board: Orca tells plugins which workspace is focused but not which of its chat tabs shows.
+ * `focus` is undefined until Orca first reports the focused workspace; the last opened chat is
+ * used until then.
+ */
+export function shownChat(rows: readonly BoardRow[], focus: { path: string | null } | undefined, lastKey: string | null): string | null {
+  if (focus === undefined) return lastKey !== null && rows.some((row) => row.key === lastKey) ? lastKey : null
+  if (focus.path === null) return null
+  const here = pathSet([focus.path])
+  const inFocus = rows.filter((row) => hasPath(here, row.path))
+  if (lastKey !== null && inFocus.some((row) => row.key === lastKey)) return lastKey
+  return inFocus.length === 1 ? inFocus[0]!.key : null
 }
 
 /**

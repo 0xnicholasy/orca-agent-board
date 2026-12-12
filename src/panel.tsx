@@ -76,7 +76,7 @@ const tabOf = (value: unknown): GroupBy => (value === 'status' ? 'status' : 'pro
 const scope = atom('scope', '', { persist: 'plugin' })
 /** The picker's value for every project: Orca's Select refuses an empty option value. */
 const ALL_PROJECTS = '*'
-/** The chat last opened from the board (a click or a shortcut); its row is marked. */
+/** The chat Orca shows (the worker tracks it; a click or a shortcut sets it at once); its row is marked. */
 const current = atom<string | null>(null)
 
 const GROUP_TONE: Record<GroupId, 'warning' | 'danger' | 'accent' | 'neutral'> = {
@@ -102,9 +102,11 @@ let closed: AbortSignal | null = null
  */
 export function accept(next: Board): void {
   if (closed?.aborted) return
-  const current = read(board)
-  if (current && next.updatedAt <= current.updatedAt) return
+  const drawn = read(board)
+  if (drawn && next.updatedAt <= drawn.updatedAt) return
   set(board, next)
+  // The worker knows which chat Orca shows, including after a move made in Orca itself.
+  if (next.current !== undefined) set(current, next.current)
   set(clock, Date.now())
 }
 

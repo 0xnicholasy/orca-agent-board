@@ -18,6 +18,7 @@ import {
   pathSet,
   parseCli,
   sections,
+  shownChat,
   stepInSection,
   stepSection,
   SHORTCUT_KEYS,
@@ -182,6 +183,13 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     let unknownPanes = new Set<string>()
     /** Workspaces with no open chat, from the last status check; their rows are hidden. */
     let idle = new Set<string>()
+    /** The row last opened from the board, by a shortcut or a click; where the section shortcuts start. */
+    let lastOpened: string | null = null
+    /**
+     * The workspace Orca shows, from `workspace.changed` (path null: none, or not one Orca lists);
+     * undefined until the first event. Marks the panel's current row (see `shownChat`).
+     */
+    let focus: { path: string | null } | undefined
 
     /**
      * Each workspace's agent state, unread flag and number of open chats. `lastActivityAt` is left
@@ -270,7 +278,14 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         dismissed = shown.live
         saveDismissed()
       }
-      return { ...board, groups: groupRows(shown.rows), total: shown.rows.length, closed: shown.closed, mac: MAC }
+      return {
+        ...board,
+        groups: groupRows(shown.rows),
+        total: shown.rows.length,
+        closed: shown.closed,
+        mac: MAC,
+        current: shownChat(shown.rows, focus, lastOpened)
+      }
     }
 
     /** Whether the board's last CLI answer was filtered by Orca's workspace list (see settle). */
@@ -481,7 +496,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
             const { agents } = await orca.host.call('agents.list', { workspaceId: match.id })
             const terminalId = agents.find((a) => a.terminalId && a.stateStartedAt === since)?.terminalId
             if (terminalId && (await orca.host.call('terminal.focus', { terminalId })).focused) {
-              if (key) lastOpened = key
+              reached(key, path)
               return { opened: true, focused: true }
             }
           } catch (error) {
@@ -489,8 +504,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
           }
         }
         await orca.host.call('workspace.open', { workspaceId: match.id })
-        // A row the person reached: the project shortcuts start from it while its workspace has focus.
-        if (key) lastOpened = key
+        reached(key, path)
         return { opened: true, focused: false }
       }
       if (workspaceKind === 'git' && worktreeId) {
@@ -499,11 +513,21 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         if (envelope?.ok === false) {
           return { opened: false, reason: envelope.error?.message ?? 'Orca could not open that workspace.' }
         }
-        if (key) lastOpened = key
+        reached(key, path)
         return { opened: true, focused: false }
       }
       orca.log(`board.open: no workspace at ${path} on ${hostId ?? 'this machine'}`)
       return { opened: false, reason: 'Orca no longer lists this workspace.' }
+    }
+    /**
+     * A row the person reached: the section shortcuts start from it while its workspace has focus,
+     * and panels mark it. Its workspace is taken as focused now; Orca's `workspace.changed` confirms.
+     */
+    function reached(key: string | undefined, path: string): void {
+      if (!key) return
+      lastOpened = key
+      focus = { path }
+      resettle()
     }
     async function open(target: OpenTarget): Promise<OpenResult> {
       const { opened, reason } = await show(target)
@@ -565,9 +589,6 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       })
     }
 
-    /** The row last opened from the board, by a shortcut or a click; where the project shortcuts start. */
-    let lastOpened: string | null = null
-
     /**
      * Opens a row's chat, tells open panels which chat that is, and words the result. `from` is the
      * workspace Orca showed before: a native chat in that same workspace cannot be selected by a
@@ -589,23 +610,44 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     }
 
     /**
-     * The path of the workspace Orca shows now, or null when none is focused or it cannot be
-     * matched. `workspace.readContext` names it by id only; `workspace.list` gives the path, and a
-     * board row's CLI worktree id is the fallback for a workspace that list does not name the same.
+     * The path of the workspace Orca names by `id`, or null for none or one it cannot match. Orca's
+     * focus reports name a workspace by id only; `workspace.list` gives the path, and a board row's
+     * CLI worktree id is the fallback for a workspace that list does not name the same. Throws when
+     * Orca's workspace list cannot be read.
      */
+    async function pathOf(id: string | undefined): Promise<string | null> {
+      if (!id) return null
+      const { workspaces } = await orca.host.call('workspace.list')
+      const match = workspaces.find((w) => w.id === id)
+      if (match) return match.path
+      return cached?.board.groups.flatMap((g) => g.rows).find((row) => row.worktreeId === id)?.path ?? null
+    }
+    /** The path of the workspace Orca shows now, or null when none is focused or it cannot be matched. */
     async function focusedPath(): Promise<string | null> {
       try {
-        const id = (await orca.host.call('workspace.readContext'))?.workspaceId
-        if (!id) return null
-        const { workspaces } = await orca.host.call('workspace.list')
-        const match = workspaces.find((w) => w.id === id)
-        if (match) return match.path
-        return cached?.board.groups.flatMap((g) => g.rows).find((row) => row.worktreeId === id)?.path ?? null
+        return await pathOf((await orca.host.call('workspace.readContext'))?.workspaceId)
       } catch (error) {
         orca.log(`focused workspace unavailable: ${error instanceof Error ? error.message : String(error)}`)
         return null
       }
     }
+
+    // The person moved to another workspace, by any means (Orca's sidebar, tabs, another plugin):
+    // the panel's marked row follows, so it never points at a chat Orca no longer shows. Only the
+    // newest report is applied; one that cannot be resolved leaves the mark as it was.
+    let focusReport = 0
+    orca.events.on('workspace.changed', ({ context }) => {
+      const report = ++focusReport
+      pathOf(context?.workspaceId)
+        .then((path) => {
+          if (report !== focusReport || (focus !== undefined && focus.path === path)) return
+          focus = { path }
+          resettle()
+        })
+        .catch((error: unknown) => {
+          orca.log(`focused workspace unavailable: ${error instanceof Error ? error.message : String(error)}`)
+        })
+    })
 
     // Mod+Shift+U by default (orca-plugin.json); rebindable in Orca's keyboard settings. Each press
     // opens the next chat that wants the person, wrapping round, so repeated presses walk the queue.

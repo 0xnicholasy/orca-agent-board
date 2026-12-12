@@ -451,6 +451,47 @@ test('the section shortcuts fall back to projects when the panel tab cannot be r
   await worker.deactivate()
 })
 
+test('the marked row follows a move made in Orca itself, not only the last chat the board opened', async () => {
+  // dev-tools with only its waiting chat, so focusing that workspace shows exactly one chat.
+  const cli: CliRunner = async (args) =>
+    args[0] === 'worktree' && args[1] === 'ps'
+      ? cliJson({
+          worktrees: (ps.worktrees ?? []).map((w) => ({
+            ...w,
+            agents: (w.agents ?? []).filter((a) => a.orcaSessionId !== 'chat-hidden')
+          }))
+        })
+      : fakeCli([])(args)
+  const worker = await mountWorker({ default: createActivate(cli, () => NOW) }, { host: focusedHost('ws-web') })
+  const current = async () => ((await worker.request('board.get', {})) as Board).current
+  const moveTo = async (workspaceId: string | null) => {
+    await worker.emit('workspace.changed', {
+      context: workspaceId ? { workspaceId, branch: '', displayName: '', terminals: [] } : null
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  await worker.command(NEXT_CHAT_IN_PROJECT_COMMAND)
+  assert.equal(await current(), 'chat-working')
+  // As reported: the person opened another chat from Orca's sidebar. youtube has two chats and
+  // Orca does not say which tab shows, so no row is marked rather than a wrong one.
+  await moveTo('ws-yt')
+  assert.equal(await current(), null)
+  // Open panels get it without asking.
+  await waitForPush()
+  const pushed = worker.posts.filter((p) => p.event === 'board.changed').at(-1)?.payload as Board
+  assert.equal(pushed.current, null)
+  // A workspace with one chat: that chat is the one showing.
+  await moveTo('ws-tools')
+  assert.equal(await current(), 'chat-needs')
+  // Back where the board last opened a chat: that chat again.
+  await moveTo('ws-web')
+  assert.equal(await current(), 'chat-working')
+  // No workspace showing (Settings, say): nothing marked.
+  await moveTo(null)
+  assert.equal(await current(), null)
+  await worker.deactivate()
+})
+
 test('the show-panel shortcut opens the Agents panel under the key Orca lists for this plugin', async () => {
   const calls: string[][] = []
   const base = fakeCli(calls)

@@ -63,6 +63,11 @@ palette under "Agents:", and each key can be changed in Orca's keyboard shortcut
 that opens a chat also marks its row in the panel and unfolds its section; when the panel is narrowed
 to one project, it switches to the chat's project.
 
+The marked row is the chat Orca shows, and it follows you when you move to another workspace in
+Orca itself. Orca tells plugins which workspace is focused but not which of its chat tabs shows, so
+in a workspace with several chats only a chat you opened from the board is marked; otherwise no row
+is.
+
 The **Project** picker at the top of the panel narrows the board to one project (both tabs). It is
 remembered across restarts; a remembered project with no chats left shows every project again.
 
