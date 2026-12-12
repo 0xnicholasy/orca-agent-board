@@ -197,6 +197,56 @@ export function pathSet(paths: Iterable<string>): Set<string> {
   return new Set([...paths].map(trimPath))
 }
 
+/** A workspace as Orca's `workspace.list` names it: `kind` is `worktree` or `folder`. */
+export type Place = { id: string; kind: string; path: string; hostId: string | null }
+
+/** Where a chat runs, as the CLI names its workspace. */
+export type ChatPlace = Pick<BoardRow, 'worktreeId' | 'workspaceKind' | 'path' | 'hostId'>
+
+/** A board row's workspace as a `Place`, for when Orca's list does not name it. */
+export function placeOfRow(row: ChatPlace): Place {
+  return { id: row.worktreeId, kind: isFolder(row) ? 'folder' : 'worktree', path: row.path, hostId: row.hostId }
+}
+
+function isFolder(row: ChatPlace): boolean {
+  // The CLI says `folder-workspace`, `workspace.list` says `folder`.
+  return row.workspaceKind === 'folder-workspace' || row.workspaceKind === 'folder' || row.worktreeId.startsWith('folder:')
+}
+
+/**
+ * The workspace in `places` a chat runs in, or undefined for none. The id decides first: Orca
+ * names a folder workspace `folder:<id>` both in the CLI and in `workspace.list`. A folder
+ * workspace matches by id only, because several folder workspaces can share one folder (one
+ * project folder opened as "e2e", "dev items" and so on). A Git worktree, which `workspace.list`
+ * can name by another id, falls back to the only worktree at its path on its host.
+ */
+export function placeOf(row: ChatPlace, places: readonly Place[]): Place | undefined {
+  const byId = row.worktreeId ? places.find((place) => place.id === row.worktreeId) : undefined
+  if (byId || isFolder(row)) return byId
+  const at = trimPath(row.path)
+  const matches = places.filter(
+    (place) =>
+      place.kind !== 'folder' &&
+      trimPath(place.path) === at &&
+      (row.hostId === null || place.hostId === null || place.hostId === row.hostId)
+  )
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+function chatPlace(worktree: PsWorktree): ChatPlace {
+  return {
+    worktreeId: worktree.worktreeId ?? '',
+    workspaceKind: worktree.workspaceKind ?? '',
+    path: worktree.path ?? '',
+    hostId: worktree.hostId ?? null
+  }
+}
+
+/** True when the chat runs in `place`. */
+export function runsIn(row: ChatPlace, place: Place): boolean {
+  return placeOf(row, [place]) !== undefined
+}
+
 /** Sorts rows into the status groups, needing-you first, unread then newest first inside each. */
 export function groupRows(rows: BoardRow[]): BoardGroup[] {
   return GROUP_ORDER.map((id) => ({
@@ -216,8 +266,8 @@ export function groupRows(rows: BoardRow[]): BoardGroup[] {
 export type DropReason = 'archived' | 'closed-workspace' | 'no-id' | 'duplicate' | 'removed' | 'no-open-chat'
 
 /**
- * `open` is the set of workspace paths Orca lists right now (`workspace.list`); a worktree the CLI
- * still reports but Orca no longer lists is a closed workspace, so its chats are left out. Null
+ * `open` is the workspaces Orca lists right now (`workspace.list`); a workspace the CLI still
+ * reports but Orca no longer lists (see `placeOf`) is a closed workspace, so its chats are left out. Null
  * when that list is unavailable or cut short: then nothing is left out. `onDrop` hears every chat
  * left out and why, so a missing chat can be traced in the plugin log.
  */
@@ -225,7 +275,7 @@ export function buildBoard(
   ps: PsResult,
   repos: Repo[],
   now: number,
-  open: ReadonlySet<string> | null = null,
+  open: readonly Place[] | null = null,
   onDrop?: (reason: DropReason, agent: PsAgent) => void
 ): Board {
   const repoById = new Map<string, Repo>()
@@ -237,7 +287,7 @@ export function buildBoard(
   for (const worktree of ps.worktrees ?? []) {
     const skip = worktree.isArchived
       ? 'archived'
-      : open && !hasPath(open, worktree.path ?? '')
+      : open && !placeOf(chatPlace(worktree), open)
         ? 'closed-workspace'
         : null
     if (skip) {
@@ -404,13 +454,13 @@ export function sectionOf(row: BoardRow, by: GroupBy): string {
 /**
  * The chat the person is on now, for the section shortcuts: the one they last went to with a
  * shortcut or a click while it is still in the focused workspace, else the most urgent chat of the
- * focused workspace (`focusedPath`), else the last opened one wherever it is. Null when neither exists.
+ * focused workspace (`focused`), else the last opened one wherever it is. Null when neither exists.
  */
-export function locate(sections: readonly { rows: BoardRow[] }[], focusedPath: string | null, lastKey: string | null): BoardRow | null {
+export function locate(sections: readonly { rows: BoardRow[] }[], focused: Place | null, lastKey: string | null): BoardRow | null {
   const rows = sections.flatMap((section) => section.rows)
-  const inFocus = (row: BoardRow) => focusedPath !== null && hasPath(pathSet([focusedPath]), row.path)
+  const inFocus = (row: BoardRow) => focused !== null && runsIn(row, focused)
   const last = lastKey === null ? undefined : rows.find((row) => row.key === lastKey)
-  if (last && (focusedPath === null || inFocus(last))) return last
+  if (last && (focused === null || inFocus(last))) return last
   // A focused workspace with no chat on the board (a terminal-only one): start from the last chat.
   return rows.find(inFocus) ?? last ?? null
 }
@@ -423,11 +473,10 @@ export function locate(sections: readonly { rows: BoardRow[] }[], focusedPath: s
  * `focus` is undefined until Orca first reports the focused workspace; the last opened chat is
  * used until then.
  */
-export function shownChat(rows: readonly BoardRow[], focus: { path: string | null } | undefined, lastKey: string | null): string | null {
+export function shownChat(rows: readonly BoardRow[], focus: Place | null | undefined, lastKey: string | null): string | null {
   if (focus === undefined) return lastKey !== null && rows.some((row) => row.key === lastKey) ? lastKey : null
-  if (focus.path === null) return null
-  const here = pathSet([focus.path])
-  const inFocus = rows.filter((row) => hasPath(here, row.path))
+  if (focus === null) return null
+  const inFocus = rows.filter((row) => runsIn(row, focus))
   if (lastKey !== null && inFocus.some((row) => row.key === lastKey)) return lastKey
   return inFocus.length === 1 ? inFocus[0]!.key : null
 }

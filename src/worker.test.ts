@@ -48,17 +48,25 @@ test('board.get builds the board from the CLI and shares one run between quick r
   await worker.deactivate()
 })
 
+/**
+ * A `workspace.list` row as Orca gives it: a Git worktree under its own list id, the fixtures'
+ * folder workspace (`folder:abc`) under the same id the CLI uses.
+ */
+function listedAs(entry: string, id: string): { id: string; kind: 'worktree' | 'folder'; path: string } {
+  return entry === 'folder:abc' ? { id: entry, kind: 'folder', path: '/w/youtube' } : { id, kind: 'worktree', path: entry }
+}
+
 test('board.open shows the workspace Orca lists at that path', async () => {
   const host = mockHost({
     results: {
-      'workspace.list': { workspaces: [{ id: 'ws-1', kind: 'folder', name: 'main', path: '/w/youtube', branch: null, hostId: 'local' }], truncated: false },
+      'workspace.list': { workspaces: [{ id: 'folder:abc', kind: 'folder', name: 'main', path: '/w/youtube', branch: null, hostId: 'local' }], truncated: false },
       'workspace.open': { opened: true }
     }
   })
   const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW) }, { host })
   const answer = await worker.request('board.open', { worktreeId: 'folder:abc', workspaceKind: 'folder-workspace', path: '/w/youtube/', hostId: 'local' })
   assert.deepEqual(answer, { opened: true })
-  assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'ws-1' }])
+  assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'folder:abc' }])
   await worker.deactivate()
 })
 
@@ -222,11 +230,11 @@ test('a shortcut press with nothing to open still says so in the status bar', as
 test('a finished chat that gets a new message moves to Working at once, with no CLI run', async () => {
   const calls: string[][] = []
   let now = NOW
-  const listed = ['/w/frontend/stickleback', '/w/dev-tools/sockeye', '/w/youtube']
+  const listed = ['/w/frontend/stickleback', '/w/dev-tools/sockeye', 'folder:abc']
   const host = mockHost({
     results: {
       'workspace.list': {
-        workspaces: listed.map((path, i) => ({ id: `ws-${i}`, kind: 'worktree', name: path, path, branch: null, hostId: 'local', status: { state: 'working', unread: false, terminalCount: 0, lastActivityAt: 1 } })),
+        workspaces: listed.map((path, i) => ({ ...listedAs(path, `ws-${i}`), name: path, branch: null, hostId: 'local', status: { state: 'working', unread: false, terminalCount: 0, lastActivityAt: 1 } })),
         truncated: false
       },
       'agents.list': oneChat
@@ -319,12 +327,12 @@ test('a status event for a chat the board lacks reloads once, not on every later
 test('closing the chats of a workspace hides its rows at the next check, before any CLI run', async () => {
   const calls: string[][] = []
   let now = NOW
-  const listed = ['/w/frontend/stickleback', '/w/dev-tools/sockeye', '/w/youtube']
+  const listed = ['/w/frontend/stickleback', '/w/dev-tools/sockeye', 'folder:abc']
   const closed = new Set<string>()
   const host = mockHost({
     results: {
       'workspace.list': {
-        workspaces: listed.map((path) => ({ id: path, kind: 'worktree', name: path, path, branch: null, hostId: 'local', status: { state: 'inactive', unread: false, terminalCount: 0, lastActivityAt: 1 } })),
+        workspaces: listed.map((path) => ({ ...listedAs(path, path), name: path, branch: null, hostId: 'local', status: { state: 'inactive', unread: false, terminalCount: 0, lastActivityAt: 1 } })),
         truncated: false
       },
       // Orca's sidebar "close" leaves the workspace listed but with no chats.
@@ -336,7 +344,7 @@ test('closing the chats of a workspace hides its rows at the next check, before 
   assert.ok(groupOfKey(before, 'chat-done-new'))
   const runs = calls.length
 
-  closed.add('/w/youtube')
+  closed.add('folder:abc')
   now += 1_000
   const after = (await worker.request('board.get', {})) as Board
   assert.equal(groupOfKey(after, 'chat-done-new'), undefined)
@@ -347,7 +355,7 @@ test('closing the chats of a workspace hides its rows at the next check, before 
   assert.equal(groupOfKey(worker.posts.at(-1)?.payload as Board, 'chat-done-new'), undefined)
 
   // Opening a chat there again brings the rows back.
-  closed.delete('/w/youtube')
+  closed.delete('folder:abc')
   now += MIN_GAP_MS
   const reopened = (await worker.request('board.get', {})) as Board
   assert.ok(groupOfKey(reopened, 'chat-done-new'))
@@ -363,7 +371,7 @@ function focusedHost(focused: string | null, storage: Record<string, string> = {
         workspaces: [
           { id: 'ws-tools', kind: 'worktree', name: 'sockeye', path: '/w/dev-tools/sockeye', branch: null, hostId: null },
           { id: 'ws-web', kind: 'worktree', name: 'dev', path: '/w/frontend/stickleback', branch: 'dev', hostId: null },
-          { id: 'ws-yt', kind: 'folder', name: 'main', path: '/w/youtube', branch: null, hostId: null }
+          { id: 'folder:abc', kind: 'folder', name: 'main', path: '/w/youtube', branch: null, hostId: null }
         ],
         truncated: false
       },
@@ -380,7 +388,7 @@ test('the project shortcuts step from the focused workspace to the next and prev
   // Projects tab order: dev-tools, webapp-frontend, youtube. The focused workspace is webapp-frontend.
   assert.match(String(await worker.command(NEXT_PROJECT_COMMAND)), /^youtube: Research YouTube Shorts trends/)
   assert.match(String(await worker.command(PREVIOUS_PROJECT_COMMAND)), /^🛠️ dev-tools: Claude API request/)
-  assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'ws-yt' }, { workspaceId: 'ws-tools' }])
+  assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'folder:abc' }, { workspaceId: 'ws-tools' }])
   assert.deepEqual(
     worker.posts.filter((p) => p.event === 'board.focus').map((p) => p.payload),
     [
@@ -433,7 +441,7 @@ test('on the Status tab the section shortcuts step through status groups instead
   const focusPosts = () => worker.posts.filter((p) => p.event === 'board.focus').map((p) => p.payload as { key: string; group: string })
   const doneFirst = focusPosts().at(-1)!
   // Orca now shows the youtube workspace the shortcut opened.
-  host.respond('workspace.readContext', { workspaceId: 'ws-yt', branch: '', displayName: '', terminals: [] })
+  host.respond('workspace.readContext', { workspaceId: 'folder:abc', branch: '', displayName: '', terminals: [] })
   await worker.command(PREVIOUS_CHAT_IN_PROJECT_COMMAND)
   const doneOther = focusPosts().at(-1)!
   assert.equal(doneFirst.group, 'done')
@@ -475,7 +483,7 @@ test('the marked row follows a move made in Orca itself, not only the last chat 
   assert.equal(await current(), 'chat-working')
   // As reported: the person opened another chat from Orca's sidebar. youtube has two chats and
   // Orca does not say which tab shows, so no row is marked rather than a wrong one.
-  await moveTo('ws-yt')
+  await moveTo('folder:abc')
   assert.equal(await current(), null)
   // Open panels get it without asking.
   await waitForPush()
@@ -568,7 +576,7 @@ test('Cmd+Alt+N opens the Nth project in alphabetical order', async () => {
   await worker.deactivate()
 })
 
-test("a terminal agent's own pane gets focus; a native chat in the same workspace says to pick it in Orca", async () => {
+test("a terminal agent's own pane gets focus; a native chat in a workspace with other chats says to pick it in Orca", async () => {
   const host = focusedHost('ws-web')
   // Orca's agent list names the terminal of the working chat, matched on when it entered its state.
   host.respond('agents.list', {
@@ -582,7 +590,7 @@ test("a terminal agent's own pane gets focus; a native chat in the same workspac
   assert.equal(host.callsOf('workspace.open').length, 0)
   // Back to the failed chat, which has no terminal: Orca can only show the workspace.
   const back = String(await worker.command(NEXT_CHAT_IN_PROJECT_COMMAND))
-  assert.match(back, /^Fix flaky checkout tests .*pick it in Orca's chat tabs$/)
+  assert.match(back, /^Fix flaky checkout tests .*pick it in Orca's chat tabs \(its workspace has 2 chats\)$/)
   assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'ws-web' }])
   await worker.deactivate()
 })
@@ -637,7 +645,7 @@ test('a reload without a trustworthy workspace list does not forget a closed pro
   const cli: CliRunner = async (args) => (args[1] === 'ps' ? cliJson(stale) : fakeCli([])(args))
   const host = mockHost({
     results: {
-      'workspace.list': { workspaces: [{ id: 'ws-yt', kind: 'folder', name: 'main', path: '/w/youtube', branch: null, hostId: null }], truncated: true },
+      'workspace.list': { workspaces: [{ id: 'folder:abc', kind: 'folder', name: 'main', path: '/w/youtube', branch: null, hostId: null }], truncated: true },
       'agents.list': oneChat
     },
     storage: { dismissed: { youtube: { at: NOW, keys: ['chat-done-new', 'chat-done-old'] } } }
@@ -662,5 +670,77 @@ test('closes are not saved over the stored ones when those could not be read', a
   // dev-tools has a waiting chat, so nothing closes; and nothing is written over the stored value.
   assert.deepEqual(board.closed, [])
   assert.equal(host.callsOf('storage.set').length, 0)
+  await worker.deactivate()
+})
+
+/**
+ * Several folder workspaces on one folder, as Orca allows (one project folder opened as "e2e" and
+ * twice under the same name): they share path and even name, so only the id tells them apart.
+ */
+function sibling(id: string, name: string, key: string, title: string) {
+  return {
+    worktreeId: id,
+    workspaceKind: 'folder-workspace',
+    repoId: 'repo-plain',
+    repo: 'youtube',
+    path: '/w/youtube',
+    displayName: name,
+    agents: [{ orcaSessionId: key, state: 'working', conversationName: title, stateStartedAt: NOW - 60_000, activity: { listed: true, status: 'working', unread: false } }]
+  }
+}
+const siblings = [
+  sibling('folder:mon', 'site workspace', 'chat-mon', 'Production site monitoring'),
+  sibling('folder:scan', 'site workspace', 'chat-scan', 'Pre-launch security scan'),
+  sibling('folder:e2e', 'e2e', 'chat-e2e', 'E2E test coverage audit')
+]
+
+test('folder workspaces sharing one folder are told apart by id when opening, closing chats, removing and marking', async () => {
+  const cli: CliRunner = async (args) =>
+    args[0] === 'worktree' && args[1] === 'ps' ? cliJson({ ...ps, worktrees: [...siblings, ...(ps.worktrees ?? [])] }) : fakeCli([])(args)
+  // Orca lists the sibling it would open first by path ahead of the others.
+  const ids = [...siblings.map((s) => s.worktreeId), 'folder:abc']
+  const idle = new Set<string>()
+  const host = mockHost({
+    results: {
+      'workspace.list': {
+        workspaces: [
+          { id: 'ws-tools', kind: 'worktree', name: 'sockeye', path: '/w/dev-tools/sockeye', branch: null, hostId: null },
+          { id: 'ws-web', kind: 'worktree', name: 'dev', path: '/w/frontend/stickleback', branch: 'dev', hostId: null },
+          ...ids.map((id) => ({ id, kind: 'folder' as const, name: id, path: '/w/youtube', branch: null, hostId: null }))
+        ],
+        truncated: false
+      },
+      'workspace.open': { opened: true },
+      'agents.list': (params: unknown) => (idle.has((params as { workspaceId: string }).workspaceId) ? { agents: [] } : oneChat)
+    }
+  })
+  const worker = await mountWorker({ default: createActivate(cli, () => NOW) }, { host })
+  const keys = (board: Board) => board.groups.flatMap((g) => g.rows.map((r) => r.key))
+  const board = (await worker.request('board.get', {})) as Board
+  assert.ok(['chat-mon', 'chat-scan', 'chat-e2e', 'chat-done-new'].every((key) => keys(board).includes(key)))
+
+  // Clicking the e2e chat opens the e2e workspace, not the first one at that folder.
+  const e2e = board.groups.flatMap((g) => g.rows).find((r) => r.key === 'chat-e2e')!
+  const { worktreeId, workspaceKind, path, hostId } = e2e
+  assert.deepEqual(await worker.request('board.open', { worktreeId, workspaceKind, path, hostId, key: e2e.key }), { opened: true })
+  assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'folder:e2e' }])
+  assert.equal(((await worker.request('board.get', {})) as Board).current, 'chat-e2e')
+
+  // Moving to a sibling in Orca marks that sibling's only chat.
+  await worker.emit('workspace.changed', { context: { workspaceId: 'folder:mon', branch: '', displayName: '', terminals: [] } })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(((await worker.request('board.get', {})) as Board).current, 'chat-mon')
+
+  // Closing the chats of one sibling hides only that sibling's chats.
+  idle.add('folder:mon')
+  const afterClose = keys((await worker.request('board.get', {})) as Board)
+  assert.ok(!afterClose.includes('chat-mon'))
+  assert.ok(['chat-scan', 'chat-e2e', 'chat-done-new'].every((key) => afterClose.includes(key)))
+
+  // Removing one sibling drops only its chats.
+  await worker.emit('workspace.removed', { workspaceId: 'folder:scan', workspaceListId: 'folder:scan', kind: 'folder', path: '/w/youtube' })
+  const afterRemove = keys((await worker.request('board.get', {})) as Board)
+  assert.ok(!afterRemove.includes('chat-scan'))
+  assert.ok(['chat-e2e', 'chat-done-new'].every((key) => afterRemove.includes(key)))
   await worker.deactivate()
 })

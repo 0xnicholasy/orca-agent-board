@@ -11,7 +11,8 @@ import {
   groupOfEvent,
   locate,
   nextAttention,
-  pathSet,
+  placeOf,
+  type Place,
   projectOrder,
   stepAround,
   numberedSections,
@@ -27,6 +28,11 @@ import {
   type PsResult
 } from './board'
 import { NOW, ps, repos } from './fixtures'
+
+/** A Git worktree as `workspace.list` names it: by an id the CLI does not use, so it matches by path. */
+const wt = (path: string): Place => ({ id: `identity:${path}`, kind: 'worktree', path, hostId: null })
+/** The fixtures' folder workspace, which `workspace.list` names by the CLI's id. */
+const youtube: Place = { id: 'folder:abc', kind: 'folder', path: '/w/youtube', hostId: null }
 
 const board = buildBoard(ps, repos, NOW)
 const byGroup = Object.fromEntries(board.groups.map((g) => [g.id, g.rows.map((r) => r.key)]))
@@ -134,7 +140,7 @@ test('the next-chat shortcut visits needs-you, then failed, then unread, and wra
 })
 
 test('leaves out chats of workspaces Orca no longer lists, and keeps all when the list is unknown', () => {
-  const open = pathSet(['/w/frontend/stickleback/', '/w/dev-tools/sockeye'])
+  const open = [wt('/w/frontend/stickleback/'), wt('/w/dev-tools/sockeye')]
   const keys = buildBoard(ps, repos, NOW, open).groups.flatMap((g) => g.rows.map((r) => r.key))
   assert.deepEqual(keys.sort(), ['chat-failed', 'chat-hidden', 'chat-needs', 'chat-working'])
   assert.equal(buildBoard(ps, repos, NOW, null).total, 6)
@@ -177,7 +183,7 @@ test('keeps an unlisted chat; one you cleared in Orca shows as Cleared, not its 
 test('reports every chat it leaves out, with the reason', () => {
   const dropped: [DropReason, string][] = []
   const input = withChat({ orcaSessionId: 'chat-working', state: 'working', conversationName: 'Same pane again' })
-  buildBoard(input, repos, NOW, pathSet(['/w/frontend/stickleback', '/w/dev-tools/sockeye']), (reason, agent) => {
+  buildBoard(input, repos, NOW, [wt('/w/frontend/stickleback'), wt('/w/dev-tools/sockeye')], (reason, agent) => {
     dropped.push([reason, titleOf(agent)])
   })
   assert.deepEqual(dropped.sort(), [
@@ -201,14 +207,14 @@ test('project shortcuts step through projects in the Projects tab order from the
   const projects = sections(board, 'project')
   assert.deepEqual(projects.map((p) => p.id), ['dev-tools', 'webapp-frontend', 'youtube'])
   // The focused workspace picks the current chat: its most urgent one.
-  const here = locate(projects, '/w/frontend/stickleback/', null)
+  const here = locate(projects, wt('/w/frontend/stickleback/'), null)
   assert.equal(here?.key, 'chat-failed')
   assert.equal(stepSection(projects, here, 'project', 1)?.key, 'chat-done-new')
   assert.equal(stepSection(projects, here, 'project', -1)?.key, 'chat-needs')
   // From the last project, next wraps to the first.
-  assert.equal(stepSection(projects, locate(projects, '/w/youtube', null), 'project', 1)?.key, 'chat-needs')
+  assert.equal(stepSection(projects, locate(projects, youtube, null), 'project', 1)?.key, 'chat-needs')
   // A workspace with no chat on the board: next starts at the top, previous at the bottom.
-  const nowhere = locate(projects, '/w/elsewhere', null)
+  const nowhere = locate(projects, wt('/w/elsewhere'), null)
   assert.equal(nowhere, null)
   assert.equal(stepSection(projects, nowhere, 'project', 1)?.key, 'chat-needs')
   assert.equal(stepSection(projects, nowhere, 'project', -1)?.key, 'chat-done-new')
@@ -216,9 +222,9 @@ test('project shortcuts step through projects in the Projects tab order from the
 
 test('the chat last opened from the board stays current only while its workspace has focus', () => {
   const projects = projectOrder(board)
-  assert.equal(locate(projects, '/w/frontend/stickleback', 'chat-working')?.key, 'chat-working')
+  assert.equal(locate(projects, wt('/w/frontend/stickleback'), 'chat-working')?.key, 'chat-working')
   // The person moved to another workspace by hand: that workspace wins.
-  assert.equal(locate(projects, '/w/youtube', 'chat-working')?.key, 'chat-done-new')
+  assert.equal(locate(projects, youtube, 'chat-working')?.key, 'chat-done-new')
   // No focused workspace known: the last opened chat is used.
   assert.equal(locate(projects, null, 'chat-working')?.key, 'chat-working')
   assert.equal(locate(projects, null, 'chat-gone'), null)
@@ -226,14 +232,14 @@ test('the chat last opened from the board stays current only while its workspace
 
 test('chat-in-project shortcuts walk the current project only, wrapping round', () => {
   const projects = sections(board, 'project')
-  const failed = locate(projects, '/w/frontend/stickleback', null)
+  const failed = locate(projects, wt('/w/frontend/stickleback'), null)
   assert.equal(stepInSection(projects, failed, 'project', 1)?.key, 'chat-working')
   assert.equal(stepInSection(projects, failed, 'project', -1)?.key, 'chat-working')
-  const working = locate(projects, '/w/frontend/stickleback', 'chat-working')
+  const working = locate(projects, wt('/w/frontend/stickleback'), 'chat-working')
   assert.equal(stepInSection(projects, working, 'project', 1)?.key, 'chat-failed')
   // A project with one chat steps back onto it; no current chat gives nothing.
   const one = projects.map((p) => (p.id === 'dev-tools' ? { ...p, rows: p.rows.slice(0, 1) } : p))
-  assert.equal(stepInSection(one, locate(one, '/w/dev-tools/sockeye', null), 'project', 1)?.key, 'chat-needs')
+  assert.equal(stepInSection(one, locate(one, wt('/w/dev-tools/sockeye'), null), 'project', 1)?.key, 'chat-needs')
   assert.equal(stepInSection(projects, null, 'project', 1), null)
 })
 
@@ -269,7 +275,7 @@ test('on the Status tab the section shortcuts step through status groups, skippi
   const groups = sections(board, 'status')
   assert.deepEqual(groups.map((g) => g.id), ['needs-you', 'failed', 'working', 'done', 'cleared'])
   // The focused workspace's most urgent chat is the failed one: its group is the current one.
-  const here = locate(groups, '/w/frontend/stickleback', null)
+  const here = locate(groups, wt('/w/frontend/stickleback'), null)
   assert.equal(here?.key, 'chat-failed')
   assert.equal(stepSection(groups, here, 'status', 1)?.key, 'chat-working')
   assert.equal(stepSection(groups, here, 'status', -1)?.key, 'chat-needs')
@@ -294,15 +300,15 @@ test('the shown chat follows the focused workspace and is never a guess', () => 
   assert.equal(shownChat(rows, undefined, 'chat-working'), 'chat-working')
   assert.equal(shownChat(rows, undefined, 'chat-gone'), null)
   // The last opened chat while its workspace has focus.
-  assert.equal(shownChat(rows, { path: '/w/frontend/stickleback/' }, 'chat-working'), 'chat-working')
+  assert.equal(shownChat(rows, wt('/w/frontend/stickleback/'), 'chat-working'), 'chat-working')
   // Moved to a workspace with two chats: Orca does not say which tab shows.
-  assert.equal(shownChat(rows, { path: '/w/youtube' }, 'chat-working'), null)
+  assert.equal(shownChat(rows, youtube, 'chat-working'), null)
   // A workspace with one chat: that one.
   const single = rows.filter((row) => row.key !== 'chat-done-old')
-  assert.equal(shownChat(single, { path: '/w/youtube' }, 'chat-working'), 'chat-done-new')
+  assert.equal(shownChat(single, youtube, 'chat-working'), 'chat-done-new')
   // No workspace focused, or one with no chat on the board.
-  assert.equal(shownChat(rows, { path: null }, 'chat-working'), null)
-  assert.equal(shownChat(rows, { path: '/w/elsewhere' }, null), null)
+  assert.equal(shownChat(rows, null, 'chat-working'), null)
+  assert.equal(shownChat(rows, wt('/w/elsewhere'), null), null)
 })
 
 test('project numbers follow alphabetical order, as the picker lists them', () => {
@@ -332,4 +338,16 @@ test('shortcut labels follow each platform’s convention', () => {
   assert.equal(keyLabel('Mod+Alt+,', true), '⌥⌘,')
   assert.equal(keyLabel('Mod+Shift+U', false), 'Ctrl+Shift+U')
   assert.equal(keyLabel('Mod+Alt+[', false), 'Ctrl+Alt+[')
+})
+
+test('a chat finds its workspace by id; only a Git worktree falls back to its path, and only when one matches', () => {
+  const folder = (id: string): Place => ({ id, kind: 'folder', path: '/w/site', hostId: null })
+  const places = [folder('folder:mon'), folder('folder:e2e'), wt('/w/site'), wt('/w/app')]
+  const chat = (worktreeId: string, workspaceKind: string, path: string) => ({ worktreeId, workspaceKind, path, hostId: null })
+  assert.equal(placeOf(chat('folder:e2e', 'folder-workspace', '/w/site'), places)?.id, 'folder:e2e')
+  // A folder workspace Orca no longer lists is not matched by its folder, even when a sibling is.
+  assert.equal(placeOf(chat('folder:gone', 'folder-workspace', '/w/site/'), places), undefined)
+  // A Git worktree listed under another id matches the only worktree at its path, never a folder there.
+  assert.equal(placeOf(chat('repo::/w/site', 'git', '/w/site/'), places)?.id, 'identity:/w/site')
+  assert.equal(placeOf(chat('repo::/w/app', 'git', '/w/app'), [...places, { ...wt('/w/app'), id: 'other' }]), undefined)
 })
