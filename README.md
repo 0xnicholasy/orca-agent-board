@@ -33,6 +33,7 @@ Two tabs:
   - **Failed**: the last turn failed or was interrupted.
   - **Working**: the agent is running.
   - **Done**: finished, unread ones first.
+  - **Cleared**: finished chats you cleared in Orca. Orca's sidebar shows them with no status, so they are kept apart from Done, in a section that starts folded. A cleared chat that starts working or needs you again moves back up.
 
 Rows follow Orca's own sidebar: the chat's title with how long ago it changed state on the right,
 then its status as a coloured dot and word (Orca's "● Needs you"), its project (with the emoji from
@@ -47,13 +48,13 @@ project, workspace or reply.
 
 The panel lists these keys in a **Shortcuts** section at the bottom (collapsible), written for your platform, and on the Projects tab the Project picker shows each project's jump key next to its name.
 
-The section keys (next / previous, 1 to 9, chat in section) follow the panel's tab: on the **Projects** tab they move between projects, on the **Status** tab between Needs you, Failed, Working and Done. The panel remembers its tab, so this holds with the panel closed. Keys you rebind in Orca's keyboard settings still show their defaults there, since plugins cannot read the bindings.
+The section keys (next / previous, 1 to 9, chat in section) follow the panel's tab: on the **Projects** tab they move between projects, on the **Status** tab between Needs you, Failed, Working, Done and Cleared. The panel remembers its tab, so this holds with the panel closed. Keys you rebind in Orca's keyboard settings still show their defaults there, since plugins cannot read the bindings.
 
 | Keys | What it does |
 | -- | -- |
 | `Cmd+Shift+U` (`Ctrl+Shift+U` on Windows and Linux) | Open the next chat that needs you: Needs you first, then Failed, then finished but unread. Press again for the one after; it wraps round. Works with the panel closed. The result shows for 4 seconds in the status bar's **Agents** item (also clickable), including "No chat needs you right now." when the queue is empty. |
 | `Cmd+Alt+]` / `Cmd+Alt+[` | Next / previous section: a project on the Projects tab (most urgent first), a status group on the Status tab (empty ones skipped). Starts from the chat in the workspace Orca shows now and opens the section's first chat; wraps round. |
-| `Cmd+Alt+1` … `Cmd+Alt+9` | Projects tab: go straight to project 1 to 9, numbered as the **Project** picker lists them (alphabetical, so a number changes only when a project is added, closed or gone). Status tab: `1` Needs you, `2` Failed, `3` Working, `4` Done. Opens the section's first chat. |
+| `Cmd+Alt+1` … `Cmd+Alt+9` | Projects tab: go straight to project 1 to 9, numbered as the **Project** picker lists them (alphabetical, so a number changes only when a project is added, closed or gone). Status tab: `1` Needs you, `2` Failed, `3` Working, `4` Done, `5` Cleared. Opens the section's first chat. |
 | `Cmd+Alt+.` / `Cmd+Alt+,` | Next / previous chat in the current section (the project, or on the Status tab the status group), wrapping round. A terminal agent's own pane gets focus. Orca gives plugins no way to select a native chat tab, so for two native chats in the same workspace the status bar names the chat and says to pick it in Orca's chat tabs. |
 | `Cmd+Shift+J` | Show the Agents panel in the right sidebar. |
 | `Tab`, `Enter` | Move between rows and section headers in the panel; Enter opens a chat or folds a section. |

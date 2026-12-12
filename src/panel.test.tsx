@@ -29,7 +29,9 @@ test('shows each group with chat titles and project names, and opens a row', asy
 
   // Status view: the phone app's grouping, with the project on each row.
   await view.select({ type: 'Tabs' }, 'status')
-  for (const label of ['Needs you  1', 'Failed  1', 'Working  1', 'Done  3']) assert.ok(section(label), label)
+  for (const label of ['Needs you  1', 'Failed  1', 'Working  1', 'Done  2', 'Cleared  1']) assert.ok(section(label), label)
+  // Cleared chats are folded away until opened.
+  assert.equal(view.find({ text: 'Cleared from activity' }), null)
   assert.ok(view.find({ text: '🖥️ webapp-frontend · dev' }))
 
   await view.press({ type: 'ListItem', testId: 'chat-working' })
@@ -199,7 +201,7 @@ test('on the Status tab the shortcut hints switch to status groups, and the tab 
     const items = view.find({ type: 'KeyValue' })?.props.items as { label: string; value: string }[]
     const value = (label: string) => items.find((item) => item.label === label)?.value
     assert.equal(value('Previous / next status'), '⌥⌘[  ⌥⌘]', items.map((item) => item.label).join(' | '))
-    assert.equal(value('Go to Needs you, Failed, Working, Done'), '⌥⌘1…4')
+    assert.equal(value('Go to Needs you, Failed, Working, Done, Cleared'), '⌥⌘1…5')
     assert.equal(value('Previous / next chat in status'), '⌥⌘,  ⌥⌘.')
     assert.equal(value('Go to project 1–3'), undefined)
     // The picker's project keys belong to the Projects tab.

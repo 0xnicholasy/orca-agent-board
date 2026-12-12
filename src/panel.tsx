@@ -30,6 +30,7 @@ import {
   ageLabel,
   alphabetical,
   byProject,
+  finished as isFinished,
   GROUP_BY_KEY,
   keyLabel,
   SHORTCUT_KEYS,
@@ -83,7 +84,8 @@ const GROUP_TONE: Record<GroupId, 'warning' | 'danger' | 'accent' | 'neutral'> =
   'needs-you': 'warning',
   failed: 'danger',
   working: 'accent',
-  done: 'neutral'
+  done: 'neutral',
+  cleared: 'neutral'
 }
 
 // `unknown` because a rejected host request can carry any thrown value.
@@ -153,7 +155,7 @@ export function focus({ key, project, group }: { key: string; project: string; g
   const onStatus = tabOf(read(groupBy)) === 'status'
   const id = onStatus ? group : `project:${project}`
   if (id) {
-    update(collapsed, (state) => (state[id] ? { ...state, [id]: false } : state))
+    update(collapsed, (state) => (state[id] === false ? state : { ...state, [id]: false }))
     // Counted over every chat: a search or a one-project view only moves the chat up, never down.
     const groups = read(board)?.groups ?? []
     const rows = onStatus ? groups.find((g) => g.id === group)?.rows : byProject(groups.flatMap((g) => g.rows)).find((p) => p.project === project)?.rows
@@ -247,8 +249,7 @@ export function metaLine(row: BoardRow, now: number, withProject = true, withAge
 
 /** "1 failed · 2 working · 3 done": a project's chats per status, most urgent first. */
 export function countsLine(group: ProjectGroup): string {
-  const order: GroupId[] = ['needs-you', 'failed', 'working', 'done']
-  const parts = order
+  const parts = STATUS_ORDER
     .filter((id) => (group.counts[id] ?? 0) > 0)
     .map((id) => `${group.counts[id]} ${STATUS_LABELS[id].toLowerCase()}`)
   if (group.unread > 0) parts.push(`${group.unread} new`)
@@ -261,7 +262,8 @@ export function countsLine(group: ProjectGroup): string {
  */
 function RowView({ row, inProject = false }: { row: BoardRow; inProject?: boolean }) {
   // Status rows sit under their status's heading, so only a project card names each row's status.
-  const status = inProject && row.group !== 'done' ? row.group : null
+  // A finished chat shows no status, as in Orca's sidebar; only its age and "New" mark.
+  const status = inProject && !isFinished(row.group) ? row.group : null
   const now = read(clock)
   const age = ageLabel(row.since, now)
   const place = metaLine(row, now, !inProject, false)
@@ -323,7 +325,8 @@ function GroupView({ group, rows }: { group: BoardGroup; rows: BoardRow[] }) {
   return (
     <Collapsible
       title={`${group.label}  ${rows.length}`}
-      open={read(collapsed)[group.id] !== true}
+      // Cleared chats are old news: their group starts folded, until you open it.
+      open={!(read(collapsed)[group.id] ?? group.id === 'cleared')}
       onChange={(open) => update(collapsed, (state) => ({ ...state, [group.id]: !open }))}
     >
       <List label={group.label}>
@@ -400,7 +403,7 @@ export default function Panel() {
   const mac = data?.mac ?? true
   const key = (combo: string) => keyLabel(combo, mac)
   // Whether a project is finished comes from all its chats, not the ones a search left showing.
-  const done = new Set(allProjects.filter((group) => group.status === 'done').map((group) => group.project))
+  const done = new Set(allProjects.filter((group) => isFinished(group.status)).map((group) => group.project))
   const finished = projects.filter((group) => done.has(group.project)).map((group) => group.project)
   const closedCount = data?.closed?.length ?? 0
 

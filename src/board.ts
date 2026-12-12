@@ -1,7 +1,11 @@
 // Turns `orca worktree ps --json` and `orca repo list --json` output into the rows the panel shows.
 // Pure functions only, so tests can feed them fixtures.
 
-export type GroupId = 'needs-you' | 'failed' | 'working' | 'done'
+/**
+ * A chat's status group. `cleared` is a finished chat you cleared in Orca: Orca's sidebar then shows
+ * it with no status, so the board does not call it Done either.
+ */
+export type GroupId = 'needs-you' | 'failed' | 'working' | 'done' | 'cleared'
 
 export type BoardRow = {
   /** Orca session id of the chat or terminal agent; unique per row. */
@@ -96,10 +100,11 @@ const GROUP_LABELS: Record<GroupId, string> = {
   'needs-you': 'Needs you',
   failed: 'Failed',
   working: 'Working',
-  done: 'Done'
+  done: 'Done',
+  cleared: 'Cleared'
 }
 
-const GROUP_ORDER: GroupId[] = ['needs-you', 'failed', 'working', 'done']
+const GROUP_ORDER: GroupId[] = ['needs-you', 'failed', 'working', 'done', 'cleared']
 
 const NEEDS_YOU = new Set(['blocked', 'waiting', 'permission', 'needs-input', 'input'])
 const FAILED_OUTCOMES = new Set(['failure', 'interruption'])
@@ -132,6 +137,9 @@ export function groupOf(agent: PsAgent): GroupId {
   const state = agent.state ?? ''
   const activity = agent.activity?.status ?? ''
   if (NEEDS_YOU.has(state) || NEEDS_YOU.has(activity)) return 'needs-you'
+  // Orca lists a chat in its activity feed until you clear it there (`listed: false` after). A
+  // cleared chat that is not working keeps only its old state, which is not news any more.
+  if (agent.activity?.listed === false && !WORKING.has(state)) return 'cleared'
   if (activity === 'failed') return 'failed'
   if (state === 'done' && FAILED_OUTCOMES.has(agent.mainAgent?.outcome ?? '')) return 'failed'
   if (WORKING.has(state) || WORKING.has(activity)) return 'working'
@@ -318,7 +326,7 @@ export function byProject(rows: BoardRow[]): ProjectGroup[] {
   for (const row of rows) {
     let group = groups.get(row.project)
     if (!group) {
-      group = { project: row.project, emoji: row.emoji, rows: [], status: 'done', counts: {}, unread: 0 }
+      group = { project: row.project, emoji: row.emoji, rows: [], status: 'cleared', counts: {}, unread: 0 }
       groups.set(row.project, group)
     }
     group.rows.push(row)
@@ -460,10 +468,15 @@ export function numberedSections(board: Board, by: GroupBy): Section[] {
  */
 export type Dismissals = Record<string, { at: number; keys: string[] }>
 
+/** Whether a status means the chat is finished: Done, or Done and since cleared in Orca. */
+export function finished(id: GroupId): boolean {
+  return id === 'done' || id === 'cleared'
+}
+
 /** A closed project stays hidden only while every chat in it is one it had, finished, and unchanged. */
 function stillDismissed(rows: BoardRow[], entry: { at: number; keys: string[] }): boolean {
   const keys = new Set(entry.keys)
-  return rows.every((row) => row.group === 'done' && keys.has(row.key) && row.since <= entry.at)
+  return rows.every((row) => finished(row.group) && keys.has(row.key) && row.since <= entry.at)
 }
 
 /**
@@ -508,7 +521,7 @@ export function parseDismissals(value: unknown): Dismissals {
 export function dismiss(board: Board, projects: readonly string[], dismissed: Dismissals, now: number): Dismissals {
   const next: Dismissals = Object.assign(Object.create(null), dismissed)
   for (const group of byProject(board.groups.flatMap((g) => g.rows))) {
-    if (!projects.includes(group.project) || group.status !== 'done') continue
+    if (!projects.includes(group.project) || !finished(group.status)) continue
     next[group.project] = { at: Math.max(now, ...group.rows.map((row) => row.since)), keys: group.rows.map((row) => row.key) }
   }
   return next

@@ -36,7 +36,9 @@ test('groups chats by what needs attention, newest first', () => {
     'needs-you': ['chat-needs'],
     failed: ['chat-failed'],
     working: ['chat-working'],
-    done: ['chat-done-new', 'chat-done-old', 'chat-hidden']
+    done: ['chat-done-new', 'chat-done-old'],
+    // Cleared in Orca's activity feed: no longer reported as Done.
+    cleared: ['chat-hidden']
   })
   assert.equal(board.total, 6)
 })
@@ -100,7 +102,7 @@ test('project view rolls each project up to its most urgent chat and lists urgen
   assert.equal(projects.reduce((n, p) => n + p.rows.length, 0), board.total)
   for (const p of projects) assert.ok(p.rows.every((r) => r.project === p.project), p.project)
   // Statuses only get less urgent going down the list.
-  const order = ['needs-you', 'failed', 'working', 'done']
+  const order = ['needs-you', 'failed', 'working', 'done', 'cleared']
   const ranks = projects.map((p) => order.indexOf(p.status))
   assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), JSON.stringify(summary))
   // A project's status is the most urgent of its chats.
@@ -155,12 +157,16 @@ function withChat(agent: PsAgent): PsResult {
   }
 }
 
-test('keeps an unlisted chat whatever its status, and queues it when it wants you', () => {
+test('keeps an unlisted chat; one you cleared in Orca shows as Cleared, not its old status', () => {
   const cases: [string, PsAgent, string][] = [
+    // Running again or wanting you is news, cleared or not.
     ['working', { state: 'working', activity: { listed: false } }, 'working'],
     ['waiting', { state: 'waiting', activity: { listed: false } }, 'needs-you'],
-    ['interrupted', { state: 'done', mainAgent: { state: 'done', outcome: 'interruption' }, activity: { listed: false } }, 'failed'],
-    ['done, read', { state: 'done', activity: { listed: false } }, 'done']
+    // As reported: a finished chat you cleared kept showing Done. Its old outcome is not news either.
+    ['done, cleared', { state: 'done', mainAgent: { state: 'done', outcome: 'success' }, activity: { listed: false } }, 'cleared'],
+    ['interrupted, cleared', { state: 'done', mainAgent: { state: 'done', outcome: 'interruption' }, activity: { listed: false } }, 'cleared'],
+    // Still in the activity feed: its status stands.
+    ['done, listed', { state: 'done', activity: { listed: true, status: 'done', unread: false } }, 'done']
   ]
   for (const [name, agent, group] of cases) {
     const built = buildBoard(withChat({ ...agent, orcaSessionId: 'chat-phone' }), repos, NOW)
@@ -261,7 +267,7 @@ test('closing a finished project hides it until one of its chats changes or a ne
 
 test('on the Status tab the section shortcuts step through status groups, skipping empty ones', () => {
   const groups = sections(board, 'status')
-  assert.deepEqual(groups.map((g) => g.id), ['needs-you', 'failed', 'working', 'done'])
+  assert.deepEqual(groups.map((g) => g.id), ['needs-you', 'failed', 'working', 'done', 'cleared'])
   // The focused workspace's most urgent chat is the failed one: its group is the current one.
   const here = locate(groups, '/w/frontend/stickleback', null)
   assert.equal(here?.key, 'chat-failed')
@@ -274,8 +280,12 @@ test('on the Status tab the section shortcuts step through status groups, skippi
   assert.equal(stepInSection(groups, done[0]!, 'status', 1)?.key, done[1]!.key)
   // An empty group is skipped by next/previous but keeps its number.
   const noFailed = { ...board, groups: board.groups.map((g) => (g.id === 'failed' ? { ...g, rows: [] } : g)) }
-  assert.equal(stepSection(sections(noFailed, 'status'), done[0]!, 'status', 1)?.key, 'chat-needs')
-  assert.deepEqual(numberedSections(noFailed, 'status').map((g) => [g.id, g.rows.length]), [['needs-you', 1], ['failed', 0], ['working', 1], ['done', 3]])
+  assert.equal(stepSection(sections(noFailed, 'status'), done[0]!, 'status', 1)?.key, 'chat-hidden')
+  const cleared = groups.find((g) => g.id === 'cleared')!.rows[0]!
+  assert.equal(stepSection(sections(noFailed, 'status'), cleared, 'status', 1)?.key, 'chat-needs')
+  const needs = groups.find((g) => g.id === 'needs-you')!.rows[0]!
+  assert.equal(stepSection(sections(noFailed, 'status'), needs, 'status', 1)?.key, 'chat-working')
+  assert.deepEqual(numberedSections(noFailed, 'status').map((g) => [g.id, g.rows.length]), [['needs-you', 1], ['failed', 0], ['working', 1], ['done', 2], ['cleared', 1]])
 })
 
 test('the shown chat follows the focused workspace and is never a guess', () => {

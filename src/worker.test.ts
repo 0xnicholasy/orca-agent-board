@@ -426,7 +426,8 @@ test('on the Status tab the section shortcuts step through status groups instead
   assert.match(String(await worker.command(NEXT_PROJECT_COMMAND)), /^Working: Landing page redesign \(webapp-frontend\)/)
   assert.match(String(await worker.command(PREVIOUS_PROJECT_COMMAND)), /^Failed: Fix flaky checkout tests/)
   assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}1`)), /^1\. Needs you: Claude API request/)
-  assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}5`)), /^No status 5: the Status tab has 4 \(Needs you, Failed, Working, Done\)/)
+  assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}5`)), /^5\. Cleared: Cleared from activity/)
+  assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}6`)), /^No status 6: the Status tab has 5 \(Needs you, Failed, Working, Done, Cleared\)/)
   // Done holds chats from two projects; chat-in-section walks them in the tab's order.
   assert.match(String(await worker.command(`${PROJECT_COMMAND_PREFIX}4`)), /^4\. Done: /)
   const focusPosts = () => worker.posts.filter((p) => p.event === 'board.focus').map((p) => p.payload as { key: string; group: string })
