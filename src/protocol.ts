@@ -26,7 +26,11 @@ declare module 'orca' {
         /** When the chat entered its current state: finds a terminal agent's pane to focus. */
         since?: number
       }
-      output: { opened: boolean; reason?: string }
+      /**
+       * `others` counts the other chats on the board in the same workspace when the chat's own pane
+       * could not be focused: Orca then shows whichever of its chat tabs was open last.
+       */
+      output: { opened: boolean; reason?: string; others?: number }
     }
     /**
      * Closes finished projects on the board only (nothing changes in Orca). Each stays hidden until

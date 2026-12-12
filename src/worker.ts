@@ -538,9 +538,19 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       focus = { id: place.id, kind: place.kind, path: place.path, hostId: place.hostId }
       resettle()
     }
+    /**
+     * How many other chats on the board share a chat's workspace. A plugin cannot select one of a
+     * workspace's chat tabs, so after opening a native chat's workspace any of them may show.
+     */
+    function othersIn(chat: OpenTarget): number {
+      const workspace = placeOfRow(chat)
+      return (cached?.board.groups ?? []).flatMap((g) => g.rows).filter((r) => r.key !== chat.key && runsIn(r, workspace)).length
+    }
     async function open(target: OpenTarget): Promise<OpenResult> {
-      const { opened, reason } = await show(target)
-      return reason === undefined ? { opened } : { opened, reason }
+      const { opened, reason, focused } = await show(target)
+      if (reason !== undefined) return { opened, reason }
+      const others = opened && !focused ? othersIn(target) : 0
+      return others > 0 ? { opened, others } : { opened }
     }
 
     /** Closes finished projects on the board (not in Orca); each comes back when a chat in it changes. */
@@ -619,12 +629,9 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       } catch (error) {
         orca.log(`focus push failed: ${error instanceof Error ? error.message : String(error)}`)
       }
-      if (!result.focused) {
-        const workspace = placeOfRow(row)
-        const chats = (cached?.board.groups ?? []).flatMap((g) => g.rows).filter((r) => r.key === row.key || runsIn(r, workspace))
-        if (chats.some((r) => r.key !== row.key)) {
-          return { answer: `${answer}: pick it in Orca's chat tabs (its workspace has ${chats.length} chats)`, tone: 'neutral' }
-        }
+      const others = result.focused ? 0 : othersIn(row)
+      if (others > 0) {
+        return { answer: `${answer}: pick it in Orca's chat tabs (its workspace has ${others + 1} chats)`, tone: 'neutral' }
       }
       const tone: Tone = row.group === 'failed' ? 'danger' : row.group === 'needs-you' ? 'warning' : 'success'
       return { answer, tone }

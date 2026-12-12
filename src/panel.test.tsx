@@ -2,6 +2,7 @@ import { assert, mockHost, mount, test } from 'orca/testing'
 import { buildBoard } from './board'
 import { NOW, ps, repos } from './fixtures'
 import * as panel from './panel'
+import { tabNote } from './panel'
 
 const board = buildBoard(ps, repos, NOW)
 
@@ -236,4 +237,20 @@ test('the marked row is the chat the worker says Orca shows, and moves when that
   } finally {
     await view.unmount()
   }
+})
+
+test("a click into a workspace with other chats says Orca may show another tab, and the next click clears it", async () => {
+  const host = mockHost({
+    requests: {
+      'board.get': () => board,
+      'board.open': (input) => ((input as { key?: string }).key === 'chat-done-new' ? { opened: true, others: 1 } : { opened: true })
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.select({ type: 'Tabs' }, 'status')
+  await view.press({ type: 'ListItem', testId: 'chat-done-new' })
+  assert.ok(view.find({ type: 'Callout', text: tabNote('Research YouTube Shorts trends', 2) }), view.summary().join('\n'))
+  await view.press({ type: 'ListItem', testId: 'chat-working' })
+  assert.equal(view.find({ type: 'Callout' }), null)
+  await view.unmount()
 })

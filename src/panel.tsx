@@ -64,6 +64,8 @@ const board = atom<Board | null>(null)
 /** The time ages are drawn against; moves every CLOCK_MS while visible. */
 const clock = atom(Date.now())
 const error = atom<string | null>(null)
+/** After a click: the chat's workspace has other chats, and Orca shows the tab open there last. */
+const note = atom<string | null>(null)
 const query = atom('query', '', { persist: 'plugin' })
 /** Groups showing all their rows past the first few ("Show more"). */
 const expanded = atom<Record<string, boolean>>({})
@@ -126,7 +128,13 @@ export async function refresh(force = false): Promise<void> {
   }
 }
 
+/** Orca shows a workspace's last open chat tab, which a plugin cannot change. */
+export function tabNote(title: string, chats: number): string {
+  return `Its workspace has ${chats} chats. If Orca shows another one, pick "${title}" in the chat tabs.`
+}
+
 async function openRow(row: BoardRow): Promise<void> {
+  set(note, null)
   try {
     const answer = await plugin.request('board.open', {
       worktreeId: row.worktreeId,
@@ -138,6 +146,7 @@ async function openRow(row: BoardRow): Promise<void> {
     })
     if (answer.opened) set(current, row.key)
     set(error, answer.opened ? null : (answer.reason ?? 'Could not open that workspace.'))
+    set(note, answer.opened && answer.others ? tabNote(row.title, answer.others + 1) : null)
   } catch (reason) {
     set(error, `Could not open that workspace: ${message(reason)}`)
   }
@@ -151,6 +160,7 @@ async function openRow(row: BoardRow): Promise<void> {
 export function focus({ key, project, group }: { key: string; project: string; group?: GroupId }): void {
   if (closed?.aborted) return
   set(current, key)
+  set(note, null)
   // Only the tab showing is touched, so the other tab's folds stay as the person left them.
   const onStatus = tabOf(read(groupBy)) === 'status'
   const id = onStatus ? group : `project:${project}`
@@ -388,6 +398,7 @@ function ProjectView({ group, finished }: { group: ProjectGroup; finished: boole
 export default function Panel() {
   const data = read(board)
   const problem = read(error)
+  const hint = read(note)
   const text = read(query)
   const mode = tabOf(read(groupBy))
   // Every project on the board, for the picker; a remembered project that is gone shows them all.
@@ -454,6 +465,7 @@ export default function Panel() {
           ) : null}
         </Row>
       ) : null}
+      {hint && !problem ? <Callout tone="neutral">{hint}</Callout> : null}
       {problem ? (
         <Callout tone="danger" title="Agent board">
           {problem}

@@ -725,6 +725,12 @@ test('folder workspaces sharing one folder are told apart by id when opening, cl
   assert.deepEqual(await worker.request('board.open', { worktreeId, workspaceKind, path, hostId, key: e2e.key }), { opened: true })
   assert.deepEqual(host.callsOf('workspace.open'), [{ workspaceId: 'folder:e2e' }])
   assert.equal(((await worker.request('board.get', {})) as Board).current, 'chat-e2e')
+  // The e2e workspace has one chat; the fixtures' folder workspace has two, so Orca may show the other.
+  assert.deepEqual(
+    await worker.request('board.open', { worktreeId: 'folder:abc', workspaceKind: 'folder-workspace', path: '/w/youtube', hostId: null, key: 'chat-done-new' }),
+    { opened: true, others: 1 }
+  )
+  assert.deepEqual(host.callsOf('workspace.open').at(-1), { workspaceId: 'folder:abc' })
 
   // Moving to a sibling in Orca marks that sibling's only chat.
   await worker.emit('workspace.changed', { context: { workspaceId: 'folder:mon', branch: '', displayName: '', terminals: [] } })

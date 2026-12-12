@@ -11,6 +11,7 @@ import {
   groupOfEvent,
   locate,
   nextAttention,
+  listed,
   placeOf,
   type Place,
   projectOrder,
@@ -349,5 +350,12 @@ test('a chat finds its workspace by id; only a Git worktree falls back to its pa
   assert.equal(placeOf(chat('folder:gone', 'folder-workspace', '/w/site/'), places), undefined)
   // A Git worktree listed under another id matches the only worktree at its path, never a folder there.
   assert.equal(placeOf(chat('repo::/w/site', 'git', '/w/site/'), places)?.id, 'identity:/w/site')
-  assert.equal(placeOf(chat('repo::/w/app', 'git', '/w/app'), [...places, { ...wt('/w/app'), id: 'other' }]), undefined)
+  // Two workspaces it could be: neither is picked, but the chat still counts as listed.
+  const twice = [...places, { ...wt('/w/app'), id: 'other' }]
+  assert.equal(placeOf(chat('repo::/w/app', 'git', '/w/app'), twice), undefined)
+  assert.ok(listed(chat('repo::/w/app', 'git', '/w/app'), twice))
+  assert.ok(!listed(chat('folder:gone', 'folder-workspace', '/w/site'), places))
+  // A folder-type project's worktree is listed as `folder` under a non-folder id: still found by path.
+  const plain: Place = { id: 'identity:plain', kind: 'folder', path: '/w/plain', hostId: null }
+  assert.equal(placeOf(chat('repo-plain::/w/plain', 'git', '/w/plain'), [plain])?.id, 'identity:plain')
 })

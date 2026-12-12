@@ -214,23 +214,44 @@ function isFolder(row: ChatPlace): boolean {
 }
 
 /**
- * The workspace in `places` a chat runs in, or undefined for none. The id decides first: Orca
- * names a folder workspace `folder:<id>` both in the CLI and in `workspace.list`. A folder
- * workspace matches by id only, because several folder workspaces can share one folder (one
- * project folder opened as "e2e", "dev items" and so on). A Git worktree, which `workspace.list`
- * can name by another id, falls back to the only worktree at its path on its host.
+ * Workspaces in `places` that a chat Orca's list names by another id could be: those at its path
+ * on its host, leaving out every `folder:` workspace (that id form is the same in the CLI and the
+ * list, so a different one is another workspace). A Git worktree can be any other kind (a
+ * folder-type project's worktree is listed as `folder` too); a folder workspace only a folder.
  */
-export function placeOf(row: ChatPlace, places: readonly Place[]): Place | undefined {
-  const byId = row.worktreeId ? places.find((place) => place.id === row.worktreeId) : undefined
-  if (byId || isFolder(row)) return byId
+function candidates(row: ChatPlace, places: readonly Place[]): Place[] {
   const at = trimPath(row.path)
-  const matches = places.filter(
+  const folder = isFolder(row)
+  return places.filter(
     (place) =>
-      place.kind !== 'folder' &&
+      !place.id.startsWith('folder:') &&
+      (!folder || place.kind === 'folder') &&
       trimPath(place.path) === at &&
       (row.hostId === null || place.hostId === null || place.hostId === row.hostId)
   )
-  return matches.length === 1 ? matches[0] : undefined
+}
+
+/**
+ * The workspace in `places` a chat runs in, or undefined for none or when it cannot be told. The
+ * id decides first: Orca names a folder workspace `folder:<id>` in both the CLI and
+ * `workspace.list`, and several folder workspaces can share one folder (one project folder opened
+ * as "e2e", "dev items" and so on), so the folder alone never picks one of those. A chat whose
+ * workspace the list names by another id (a Git worktree's identity key) falls back to the only
+ * workspace at its path that it could be.
+ */
+export function placeOf(row: ChatPlace, places: readonly Place[]): Place | undefined {
+  const byId = row.worktreeId ? places.find((place) => place.id === row.worktreeId) : undefined
+  if (byId) return byId
+  const found = candidates(row, places)
+  return found.length === 1 ? found[0] : undefined
+}
+
+/**
+ * True when Orca lists the chat's workspace. Unlike `placeOf`, a chat that could be any of several
+ * workspaces counts as listed: hiding it would be worse than not knowing which one it is in.
+ */
+export function listed(row: ChatPlace, places: readonly Place[]): boolean {
+  return placeOf(row, places) !== undefined || candidates(row, places).length > 1
 }
 
 function chatPlace(worktree: PsWorktree): ChatPlace {
@@ -287,7 +308,7 @@ export function buildBoard(
   for (const worktree of ps.worktrees ?? []) {
     const skip = worktree.isArchived
       ? 'archived'
-      : open && !placeOf(chatPlace(worktree), open)
+      : open && !listed(chatPlace(worktree), open)
         ? 'closed-workspace'
         : null
     if (skip) {
