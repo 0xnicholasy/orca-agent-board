@@ -70,6 +70,8 @@ const expanded = atom<Record<string, boolean>>({})
 const collapsed = atom<Record<string, boolean>>('collapsed', {}, { persist: 'plugin' })
 /** The tab showing. Kept in the plugin's storage, where the worker reads it: the section shortcuts follow it. */
 const groupBy = atom<GroupBy>(GROUP_BY_KEY, 'project', { persist: 'storage' })
+/** Storage values skip `migrate`, so anything but 'status' reads as the Projects tab, as the worker reads it. */
+const tabOf = (value: unknown): GroupBy => (value === 'status' ? 'status' : 'project')
 /** The one project the panel shows, or '' for every project; remembered across restarts. */
 const scope = atom('scope', '', { persist: 'plugin' })
 /** The picker's value for every project: Orca's Select refuses an empty option value. */
@@ -145,18 +147,16 @@ async function openRow(row: BoardRow): Promise<void> {
 export function focus({ key, project, group }: { key: string; project: string; group?: GroupId }): void {
   if (closed?.aborted) return
   set(current, key)
-  const projectId = `project:${project}`
-  const ids = group ? [projectId, group] : [projectId]
-  update(collapsed, (state) => (ids.some((id) => state[id]) ? { ...state, ...Object.fromEntries(ids.map((id) => [id, false])) } : state))
-  // Counted over every chat: a search or a one-project view only moves the chat up, never down.
-  const groups = read(board)?.groups ?? []
-  const at = (rows: readonly BoardRow[] | undefined) => (rows ?? []).findIndex((row) => row.key === key)
-  const hidden = [
-    ...(at(byProject(groups.flatMap((g) => g.rows)).find((p) => p.project === project)?.rows) >= PROJECT_PAGE ? [projectId] : []),
-    ...(group && at(groups.find((g) => g.id === group)?.rows) >= PAGE ? [group] : [])
-  ]
-  if (hidden.some((id) => read(expanded)[id] !== true)) {
-    update(expanded, (state) => ({ ...state, ...Object.fromEntries(hidden.map((id) => [id, true])) }))
+  // Only the tab showing is touched, so the other tab's folds stay as the person left them.
+  const onStatus = tabOf(read(groupBy)) === 'status'
+  const id = onStatus ? group : `project:${project}`
+  if (id) {
+    update(collapsed, (state) => (state[id] ? { ...state, [id]: false } : state))
+    // Counted over every chat: a search or a one-project view only moves the chat up, never down.
+    const groups = read(board)?.groups ?? []
+    const rows = onStatus ? groups.find((g) => g.id === group)?.rows : byProject(groups.flatMap((g) => g.rows)).find((p) => p.project === project)?.rows
+    const at = (rows ?? []).findIndex((row) => row.key === key)
+    if (at >= (onStatus ? PAGE : PROJECT_PAGE) && read(expanded)[id] !== true) update(expanded, (state) => ({ ...state, [id]: true }))
   }
   // Follows only a one-project view the person can see; a remembered project that is gone shows
   // every project, so it is forgotten rather than switched.
@@ -384,7 +384,7 @@ export default function Panel() {
   const data = read(board)
   const problem = read(error)
   const text = read(query)
-  const mode = read(groupBy)
+  const mode = tabOf(read(groupBy))
   // Every project on the board, for the picker; a remembered project that is gone shows them all.
   const allProjects = byProject((data?.groups ?? []).flatMap((group) => group.rows))
   const only = allProjects.some((group) => group.project === read(scope)) ? read(scope) : ''
