@@ -3,9 +3,9 @@ declare module 'node:child_process' {
   export function execFile(
     file: string,
     args: readonly string[],
-    options: { timeout?: number; maxBuffer?: number; env?: Record<string, string | undefined> },
+    options: { timeout?: number; maxBuffer?: number; windowsHide?: boolean; env?: Record<string, string | undefined> },
     callback: (error: Error | null, stdout: string, stderr: string) => void
   ): void
 }
 
-declare const process: { env: Record<string, string | undefined>; platform: string }
+declare const process: { env: Record<string, string | undefined>; platform: string; execPath: string }

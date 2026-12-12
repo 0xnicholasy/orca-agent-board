@@ -83,10 +83,10 @@ Orca's own sidebar shows hidden worktrees.
 
 - Orca 1.4.300 or newer.
 - Orca's command-line tool, `orca`. On macOS the plugin finds it inside `/Applications/Orca.app`
-  by itself. Elsewhere it must be on your `PATH`; install it from Orca's settings. Without it the
+  by itself, and on Windows beside the running `Orca.exe`. On Linux it must be on your `PATH`; install it from Orca's settings. Without it the
   panel says "Could not find Orca's command-line tool (orca)."
-- Tested on macOS. Windows and Linux should work with `orca` on the `PATH`, but have not been
-  tested yet; please open an issue if they do not.
+- Tested on macOS. On Windows, loading the board has been tested. Linux should work with `orca` on
+  the `PATH`, but has not been tested yet; please open an issue if it does not.
 
 ## Access
 

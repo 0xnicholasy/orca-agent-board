@@ -3,6 +3,7 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { Board } from './board'
 import { cliJson, NOW, ps, repos } from './fixtures'
 import {
+  cliCandidates,
   createActivate,
   MIN_GAP_MS,
   NEXT_CHAT_COMMAND,
@@ -749,4 +750,12 @@ test('folder workspaces sharing one folder are told apart by id when opening, cl
   assert.ok(!afterRemove.includes('chat-scan'))
   assert.ok(['chat-e2e', 'chat-done-new'].every((key) => afterRemove.includes(key)))
   await worker.deactivate()
+})
+
+test('on Windows the CLI shipped beside the running Orca.exe is used, not a bare name that can find the app', () => {
+  assert.deepEqual(cliCandidates('win32', 'C:\\Programs\\orca\\Orca.exe'), ['C:\\Programs\\orca\\resources\\bin\\orca.exe'])
+})
+
+test('off Windows the CLI is the macOS bundle, then PATH', () => {
+  assert.deepEqual(cliCandidates('darwin', '/x/Orca'), ['/Applications/Orca.app/Contents/Resources/bin/orca', 'orca'])
 })
