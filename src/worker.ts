@@ -543,6 +543,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
      * workspace's chat tabs, so after opening a native chat's workspace any of them may show.
      */
     function othersIn(chat: OpenTarget): number {
+      if (!chat.key) return 0
       const workspace = placeOfRow(chat)
       return (cached?.board.groups ?? []).flatMap((g) => g.rows).filter((r) => r.key !== chat.key && runsIn(r, workspace)).length
     }

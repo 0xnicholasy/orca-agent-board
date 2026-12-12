@@ -358,4 +358,7 @@ test('a chat finds its workspace by id; only a Git worktree falls back to its pa
   // A folder-type project's worktree is listed as `folder` under a non-folder id: still found by path.
   const plain: Place = { id: 'identity:plain', kind: 'folder', path: '/w/plain', hostId: null }
   assert.equal(placeOf(chat('repo-plain::/w/plain', 'git', '/w/plain'), [plain])?.id, 'identity:plain')
+  // A folder workspace never falls back to the folder-type project's own worktree at its folder.
+  assert.equal(placeOf(chat('folder:x', 'folder-workspace', '/w/plain'), [plain]), undefined)
+  assert.ok(!listed(chat('folder:x', 'folder-workspace', '/w/plain'), [plain]))
 })

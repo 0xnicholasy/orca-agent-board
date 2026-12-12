@@ -65,7 +65,9 @@ const board = atom<Board | null>(null)
 const clock = atom(Date.now())
 const error = atom<string | null>(null)
 /** After a click: the chat's workspace has other chats, and Orca shows the tab open there last. */
-const note = atom<string | null>(null)
+const note = atom<{ key: string; text: string } | null>(null)
+/** Only the newest click's answer is applied. */
+let latestClick = 0
 const query = atom('query', '', { persist: 'plugin' })
 /** Groups showing all their rows past the first few ("Show more"). */
 const expanded = atom<Record<string, boolean>>({})
@@ -134,6 +136,7 @@ export function tabNote(title: string, chats: number): string {
 }
 
 async function openRow(row: BoardRow): Promise<void> {
+  const click = ++latestClick
   set(note, null)
   try {
     const answer = await plugin.request('board.open', {
@@ -144,10 +147,12 @@ async function openRow(row: BoardRow): Promise<void> {
       key: row.key,
       ...(row.since ? { since: row.since } : {})
     })
+    if (click !== latestClick) return
     if (answer.opened) set(current, row.key)
     set(error, answer.opened ? null : (answer.reason ?? 'Could not open that workspace.'))
-    set(note, answer.opened && answer.others ? tabNote(row.title, answer.others + 1) : null)
+    set(note, answer.opened && answer.others ? { key: row.key, text: tabNote(row.title, answer.others + 1) } : null)
   } catch (reason) {
+    if (click !== latestClick) return
     set(error, `Could not open that workspace: ${message(reason)}`)
   }
 }
@@ -398,7 +403,9 @@ function ProjectView({ group, finished }: { group: ProjectGroup; finished: boole
 export default function Panel() {
   const data = read(board)
   const problem = read(error)
-  const hint = read(note)
+  // The note holds only while its chat is the marked one: moving anywhere else in Orca ends it.
+  const noted = read(note)
+  const hint = noted !== null && noted.key === read(current) ? noted.text : null
   const text = read(query)
   const mode = tabOf(read(groupBy))
   // Every project on the board, for the picker; a remembered project that is gone shows them all.

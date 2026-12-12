@@ -220,6 +220,8 @@ function isFolder(row: ChatPlace): boolean {
  * folder-type project's worktree is listed as `folder` too); a folder workspace only a folder.
  */
 function candidates(row: ChatPlace, places: readonly Place[]): Place[] {
+  // A `folder:` chat is named the same in both lists: no id match means its workspace is not listed.
+  if (row.worktreeId.startsWith('folder:')) return []
   const at = trimPath(row.path)
   const folder = isFolder(row)
   return places.filter(
