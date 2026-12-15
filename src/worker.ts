@@ -45,8 +45,28 @@ export type CliRunner = (args: string[]) => Promise<string>
 type CliError = Error & { code?: string | number }
 
 // Orca's CLI is the only place that lists native chat sessions with their titles; the plugin host
-// API's `agents.list` covers terminal agents only. Try the macOS app bundle first, then PATH.
-const ORCA_CANDIDATES = ['/Applications/Orca.app/Contents/Resources/bin/orca', 'orca']
+// API's `agents.list` covers terminal agents only. On macOS try the app bundle first, then PATH.
+// On Windows a bare `orca` is not safe: the current directory is searched before PATH, and Orca is
+// normally started in its own folder, so the name finds the app (Orca.exe) instead of the CLI. Use
+// the CLI shipped with the Orca.exe that runs this worker, then `orca.exe` in each absolute PATH
+// folder. A folder on PATH can hold the app too (names match ignoring case), so the running Orca.exe
+// is skipped. Relative PATH entries are skipped too, since they resolve against the current folder.
+export function cliCandidates(platform: string, execPath: string, pathEnv = ''): string[] {
+  if (platform !== 'win32') return ['/Applications/Orca.app/Contents/Resources/bin/orca', 'orca']
+  const key = (file: string) => file.replace(/\//g, '\\').toLowerCase()
+  const bundled = execPath.replace(/[^\\/]*$/, '') + 'resources\\bin\\orca.exe'
+  const seen = new Set([key(execPath), key(bundled)])
+  const candidates = [bundled]
+  for (const entry of pathEnv.split(';')) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1')
+    if (!/^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(dir)) continue
+    const file = dir.replace(/[\\/]+$/, '') + '\\orca.exe'
+    if (seen.has(key(file))) continue
+    seen.add(key(file))
+    candidates.push(file)
+  }
+  return candidates
+}
 /** Well above any real workspace count, so `ps` does not cut the list at its default page size. */
 const PS_LIMIT = '2000'
 
@@ -73,7 +93,7 @@ export const REMOVED_TTL_MS = 60_000
 export const PUSH_DEBOUNCE_MS = 100
 function execOnce(file: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { timeout: 20000, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {
+    execFile(file, args, { timeout: 20000, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
       if (!error) return resolve(stdout)
       const failure = error as CliError
       // A failing `--json` command still prints Orca's own error envelope; prefer its message.
@@ -92,7 +112,7 @@ export function defaultRunner(): CliRunner {
   let resolved: string | null = null
   return async (args) => {
     if (resolved) return execOnce(resolved, args)
-    for (const candidate of ORCA_CANDIDATES) {
+    for (const candidate of cliCandidates(process.platform, process.execPath, process.env.PATH)) {
       try {
         const out = await execOnce(candidate, args)
         resolved = candidate
