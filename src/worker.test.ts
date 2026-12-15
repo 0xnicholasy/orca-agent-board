@@ -756,6 +756,27 @@ test('on Windows the CLI shipped beside the running Orca.exe is used, not a bare
   assert.deepEqual(cliCandidates('win32', 'C:\\Programs\\orca\\Orca.exe'), ['C:\\Programs\\orca\\resources\\bin\\orca.exe'])
 })
 
+test('on Windows PATH folders come after the shipped CLI, never as the running app or relative to the current folder', () => {
+  const path = [
+    'C:\\Programs\\orca', // holds the running Orca.exe itself
+    'c:/programs/orca/resources/bin/', // the shipped CLI again
+    '.',
+    'bin',
+    'C:', // drive C's current folder, not its root
+    'C:tools',
+    '',
+    '"D:\\Tools\\Orca CLI\\"',
+    'D:\\Tools\\Orca CLI',
+    '\\\\server\\share\\orca',
+  ].join(';')
+  assert.deepEqual(cliCandidates('win32', 'C:\\Programs\\orca\\Orca.exe', path), [
+    'C:\\Programs\\orca\\resources\\bin\\orca.exe',
+    'D:\\Tools\\Orca CLI\\orca.exe',
+    '\\\\server\\share\\orca\\orca.exe',
+  ])
+})
+
 test('off Windows the CLI is the macOS bundle, then PATH', () => {
-  assert.deepEqual(cliCandidates('darwin', '/x/Orca'), ['/Applications/Orca.app/Contents/Resources/bin/orca', 'orca'])
+  assert.deepEqual(cliCandidates('darwin', '/x/Orca', '/usr/bin'), ['/Applications/Orca.app/Contents/Resources/bin/orca', 'orca'])
+  assert.deepEqual(cliCandidates('linux', '/opt/orca/orca', '/usr/bin'), ['/Applications/Orca.app/Contents/Resources/bin/orca', 'orca'])
 })
