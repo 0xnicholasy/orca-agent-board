@@ -19,12 +19,12 @@
     {
       "path": "media/screenshot-projects.png",
       "caption": "Projects tab: one section per project, most urgent chat first, with counts of what needs you.",
-      "alt": "The Agents panel on its Projects tab: storefront, mobile-app, api-server and docs-site sections, each listing chats with a status badge"
+      "alt": "The Agents panel on its Projects tab: storefront, mobile-app and api-server sections, each chat with a status icon and its last reply"
     },
     {
       "path": "media/screenshot-status.png",
-      "caption": "Status tab: every chat sorted into Needs you, Failed, Working and Done; unread replies are marked New.",
-      "alt": "The Agents panel on its Status tab: chats under Needs you, Failed, Working and Done, with unread ones marked New"
+      "caption": "Status tab: every chat sorted into Needs you, Failed, Working and Done; unread replies are bold with a blue dot.",
+      "alt": "The Agents panel on its Status tab: chats under Needs you, Failed, Working and Done, unread ones in bold with a blue dot"
     }
   ],
   "engines": {
@@ -39,8 +39,8 @@
         "id": "board",
         "title": "Agents",
         "icon": "agent",
-        "entry": "src/panel.tsx",
-        "ui": "components"
+        "entry": "panel/index.html",
+        "ui": "html"
       }
     ],
     "commands": [

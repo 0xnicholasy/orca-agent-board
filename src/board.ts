@@ -360,18 +360,6 @@ export function buildBoard(
   }
 }
 
-/** Compact age for a row ("now", "47m", "3h", "2d"); empty when the time is unknown (0). */
-export function ageLabel(since: number, now: number): string {
-  if (since <= 0) return ''
-  const seconds = Math.max(0, Math.floor((now - since) / 1000))
-  if (seconds < 60) return 'now'
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h`
-  return `${Math.floor(hours / 24)}d`
-}
-
 /** One project's chats, for the panel's project view. */
 export type ProjectGroup = {
   project: string

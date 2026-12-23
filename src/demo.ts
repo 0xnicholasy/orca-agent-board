@@ -1,4 +1,4 @@
-// Invented projects and chats for the plugin page screenshots (`src/panel.check.ts`). Times are
+// Invented projects and chats for the preview page and the plugin page images (`src/preview.ts`). Times are
 // relative to load time, so the ages drawn in a screenshot look current.
 import type { PsAgent, PsResult, PsWorktree, Repo } from './board'
 

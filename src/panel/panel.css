@@ -1,0 +1,64 @@
+/* What only the Agents panel draws. */
+
+.status-icon {
+  display: flex;
+}
+
+.section-toggle .status-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.emoji {
+  flex: none;
+  width: 16px;
+  text-align: center;
+}
+
+.section-extra .status-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.total {
+  min-width: 14px;
+  text-align: end;
+}
+
+/* The rows of an open section carry the same dots. */
+@media (max-width: 270px) {
+  .section-extra {
+    gap: 6px;
+  }
+  .section-toggle[aria-expanded='true']:has(.emoji) .section-extra > .unread {
+    display: none;
+  }
+}
+
+.shortcuts {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.shortcuts > div {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.shortcuts dd {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+kbd {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--on-surface) 9%, transparent);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+}

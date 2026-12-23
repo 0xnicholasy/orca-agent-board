@@ -1,7 +1,6 @@
 import { assert, test } from 'orca/testing'
 import {
   alphabetical,
-  ageLabel,
   dismiss,
   hideDismissed,
   parseDismissals,
@@ -79,21 +78,9 @@ test('unwrap surfaces a CLI error', () => {
   assert.throws(() => unwrap({ ok: false, error: { message: 'runtime not reachable' } }), /runtime not reachable/)
 })
 
-test('ages stay one short token so they never wrap', () => {
-  const at = (ms: number) => ageLabel(NOW - ms, NOW)
-  assert.deepEqual(
-    [at(5_000), at(47 * 60_000), at(3 * 3_600_000), at(50 * 3_600_000), at(-1_000)],
-    ['now', '47m', '3h', '2d', 'now']
-  )
-})
-
 test('titles keep underscores and # inside words, and drop only markdown markers', () => {
   assert.equal(titleOf({ conversationName: '## Fix **claude_cpu_watcher** for #123' }), 'Fix claude_cpu_watcher for #123')
   assert.equal(titleOf({ prompt: '> `__init__.py` fails' }), '__init__.py fails')
-})
-
-test('a chat with no recorded time sorts last and shows no age', () => {
-  assert.equal(ageLabel(0, NOW), '')
 })
 
 test('project view rolls each project up to its most urgent chat and lists urgent projects first', () => {

@@ -2,3 +2,4 @@ node_modules/
 .orca/
 tasks/
 .DS_Store
+.preview/
