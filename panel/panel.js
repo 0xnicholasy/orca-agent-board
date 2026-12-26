@@ -529,9 +529,9 @@
       }
       function mapChildren(children, func, context) {
         if (null == children) return children;
-        var result = [], count = 0;
+        var result = [], count2 = 0;
         mapIntoArray(children, result, "", "", function(child) {
-          return func.call(context, child, count++);
+          return func.call(context, child, count2++);
         });
         return result;
       }
@@ -12267,7 +12267,7 @@
       }
       function estimateBandwidth() {
         if ("function" === typeof performance.getEntriesByType) {
-          for (var count = 0, bits = 0, resourceEntries = performance.getEntriesByType("resource"), i = 0; i < resourceEntries.length; i++) {
+          for (var count2 = 0, bits = 0, resourceEntries = performance.getEntriesByType("resource"), i = 0; i < resourceEntries.length; i++) {
             var entry = resourceEntries[i], transferSize = entry.transferSize, initiatorType = entry.initiatorType, duration = entry.duration;
             if (transferSize && duration && isLikelyStaticResource(initiatorType)) {
               initiatorType = 0;
@@ -12280,13 +12280,13 @@
               }
               --i;
               bits += 8 * (transferSize + initiatorType) / (entry.duration / 1e3);
-              count++;
-              if (10 < count) break;
+              count2++;
+              if (10 < count2) break;
             }
           }
-          if (0 < count) return bits / count / 1e6;
+          if (0 < count2) return bits / count2 / 1e6;
         }
-        return navigator.connection && (count = navigator.connection.downlink, "number" === typeof count) ? count : 5;
+        return navigator.connection && (count2 = navigator.connection.downlink, "number" === typeof count2) ? count2 : 5;
       }
       var eventsEnabled = null;
       var selectionInformation = null;
@@ -14682,7 +14682,7 @@
   }
 
   // src/panel/board-view.tsx
-  var import_react10 = __toESM(require_react(), 1);
+  var import_react13 = __toESM(require_react(), 1);
 
   // node_modules/react-icons/lib/iconBase.mjs
   var import_react3 = __toESM(require_react(), 1);
@@ -14812,6 +14812,12 @@
   function LuRefreshCw(props) {
     return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }, "child": [] }, { "tag": "path", "attr": { "d": "M21 3v5h-5" }, "child": [] }, { "tag": "path", "attr": { "d": "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }, "child": [] }, { "tag": "path", "attr": { "d": "M8 16H3v5" }, "child": [] }] })(props);
   }
+  function LuPlus(props) {
+    return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M5 12h14" }, "child": [] }, { "tag": "path", "attr": { "d": "M12 5v14" }, "child": [] }] })(props);
+  }
+  function LuMonitorDown(props) {
+    return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M12 13V7" }, "child": [] }, { "tag": "path", "attr": { "d": "m15 10-3 3-3-3" }, "child": [] }, { "tag": "rect", "attr": { "width": "20", "height": "14", "x": "2", "y": "3", "rx": "2" }, "child": [] }, { "tag": "path", "attr": { "d": "M12 17v4" }, "child": [] }, { "tag": "path", "attr": { "d": "M8 21h8" }, "child": [] }] })(props);
+  }
   function LuMessageCircleQuestion(props) {
     return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M7.9 20A9 9 0 1 0 4 16.1L2 22Z" }, "child": [] }, { "tag": "path", "attr": { "d": "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" }, "child": [] }, { "tag": "path", "attr": { "d": "M12 17h.01" }, "child": [] }] })(props);
   }
@@ -14821,11 +14827,23 @@
   function LuListFilter(props) {
     return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M3 6h18" }, "child": [] }, { "tag": "path", "attr": { "d": "M7 12h10" }, "child": [] }, { "tag": "path", "attr": { "d": "M10 18h4" }, "child": [] }] })(props);
   }
+  function LuLightbulb(props) {
+    return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" }, "child": [] }, { "tag": "path", "attr": { "d": "M9 18h6" }, "child": [] }, { "tag": "path", "attr": { "d": "M10 22h4" }, "child": [] }] })(props);
+  }
   function LuKeyboard(props) {
     return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M10 8h.01" }, "child": [] }, { "tag": "path", "attr": { "d": "M12 12h.01" }, "child": [] }, { "tag": "path", "attr": { "d": "M14 8h.01" }, "child": [] }, { "tag": "path", "attr": { "d": "M16 12h.01" }, "child": [] }, { "tag": "path", "attr": { "d": "M18 8h.01" }, "child": [] }, { "tag": "path", "attr": { "d": "M6 8h.01" }, "child": [] }, { "tag": "path", "attr": { "d": "M7 16h10" }, "child": [] }, { "tag": "path", "attr": { "d": "M8 12h.01" }, "child": [] }, { "tag": "rect", "attr": { "width": "20", "height": "16", "x": "2", "y": "4", "rx": "2" }, "child": [] }] })(props);
   }
+  function LuExternalLink(props) {
+    return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M15 3h6v6" }, "child": [] }, { "tag": "path", "attr": { "d": "M10 14 21 3" }, "child": [] }, { "tag": "path", "attr": { "d": "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }, "child": [] }] })(props);
+  }
+  function LuCloud(props) {
+    return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" }, "child": [] }] })(props);
+  }
   function LuCircleX(props) {
     return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "circle", "attr": { "cx": "12", "cy": "12", "r": "10" }, "child": [] }, { "tag": "path", "attr": { "d": "m15 9-6 6" }, "child": [] }, { "tag": "path", "attr": { "d": "m9 9 6 6" }, "child": [] }] })(props);
+  }
+  function LuCircleDashed(props) {
+    return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M10.1 2.182a10 10 0 0 1 3.8 0" }, "child": [] }, { "tag": "path", "attr": { "d": "M13.9 21.818a10 10 0 0 1-3.8 0" }, "child": [] }, { "tag": "path", "attr": { "d": "M17.609 3.721a10 10 0 0 1 2.69 2.7" }, "child": [] }, { "tag": "path", "attr": { "d": "M2.182 13.9a10 10 0 0 1 0-3.8" }, "child": [] }, { "tag": "path", "attr": { "d": "M20.279 17.609a10 10 0 0 1-2.7 2.69" }, "child": [] }, { "tag": "path", "attr": { "d": "M21.818 10.1a10 10 0 0 1 0 3.8" }, "child": [] }, { "tag": "path", "attr": { "d": "M3.721 6.391a10 10 0 0 1 2.7-2.69" }, "child": [] }, { "tag": "path", "attr": { "d": "M6.391 20.279a10 10 0 0 1-2.69-2.7" }, "child": [] }] })(props);
   }
   function LuCircleCheck(props) {
     return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "circle", "attr": { "cx": "12", "cy": "12", "r": "10" }, "child": [] }, { "tag": "path", "attr": { "d": "m9 12 2 2 4-4" }, "child": [] }] })(props);
@@ -14842,18 +14860,24 @@
   function LuBot(props) {
     return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "M12 8V4H8" }, "child": [] }, { "tag": "rect", "attr": { "width": "16", "height": "12", "x": "4", "y": "8", "rx": "2" }, "child": [] }, { "tag": "path", "attr": { "d": "M2 14h2" }, "child": [] }, { "tag": "path", "attr": { "d": "M20 14h2" }, "child": [] }, { "tag": "path", "attr": { "d": "M15 13v2" }, "child": [] }, { "tag": "path", "attr": { "d": "M9 13v2" }, "child": [] }] })(props);
   }
+  function LuArrowLeft(props) {
+    return GenIcon({ "tag": "svg", "attr": { "viewBox": "0 0 24 24", "fill": "none", "stroke": "currentColor", "strokeWidth": "2", "strokeLinecap": "round", "strokeLinejoin": "round" }, "child": [{ "tag": "path", "attr": { "d": "m12 19-7-7 7-7" }, "child": [] }, { "tag": "path", "attr": { "d": "M19 12H5" }, "child": [] }] })(props);
+  }
 
   // src/board.ts
   var GROUP_LABELS = {
     "needs-you": "Needs you",
     failed: "Failed",
     working: "Working",
+    unknown: "Unknown",
     done: "Done",
     cleared: "Cleared"
   };
-  var GROUP_ORDER = ["needs-you", "failed", "working", "done", "cleared"];
+  var GROUP_ORDER = ["needs-you", "failed", "working", "unknown", "done", "cleared"];
+  var NUMBERED = GROUP_ORDER.filter((id) => id !== "unknown");
   var STATUS_LABELS = GROUP_LABELS;
-  var STATUS_ORDER = GROUP_ORDER;
+  var ALL_STATUSES = GROUP_ORDER;
+  var STATUS_ORDER = NUMBERED;
   function byProject(rows) {
     const rank = (id) => GROUP_ORDER.indexOf(id);
     const groups = /* @__PURE__ */ new Map();
@@ -14880,8 +14904,8 @@
   function finished(id) {
     return id === "done" || id === "cleared";
   }
-  function alphabetical(projects) {
-    return [...projects].sort((a, b) => a.project.localeCompare(b.project));
+  function alphabetical(projects2) {
+    return [...projects2].sort((a, b) => a.project.localeCompare(b.project));
   }
   var SHORTCUT_KEYS = {
     nextChat: "Mod+Shift+U",
@@ -15259,7 +15283,7 @@
   }) {
     const [open, setOpen] = (0, import_react7.useState)(false);
     const button = (0, import_react7.useRef)(null);
-    const close = () => {
+    const close2 = () => {
       setOpen(false);
       button.current?.focus();
     };
@@ -15276,7 +15300,7 @@
           onClick: () => setOpen(!open)
         }
       ),
-      open ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Close, { value: close, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Surface, { anchor: button, label, popup, onLeave: () => setOpen(false), onClose: close, children }) }) : null
+      open ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Close, { value: close2, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Surface, { anchor: button, label, popup, onLeave: () => setOpen(false), onClose: close2, children }) }) : null
     ] });
   }
   function Surface({
@@ -15317,11 +15341,11 @@
     }, [anchor, onLeave]);
     return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { ref, className: popup === "dialog" ? "menu is-dialog" : "menu", role: popup, "aria-label": label, tabIndex: -1, onKeyDown: (event) => menuKeys(event, onClose), children });
   }
-  function menuKeys(event, close) {
+  function menuKeys(event, close2) {
     const items = [...event.currentTarget.querySelectorAll("[role^=menuitem]")];
     const at = items.indexOf(document.activeElement);
     const go = (to) => items[(to + items.length) % items.length]?.focus();
-    if (event.key === "Escape" || event.key === "Tab") close();
+    if (event.key === "Escape" || event.key === "Tab") close2();
     else if (event.key === "ArrowDown") go(at + 1);
     else if (event.key === "ArrowUp") go(at < 0 ? -1 : at - 1);
     else if (event.key === "Home") go(0);
@@ -15345,7 +15369,7 @@
     return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { role: "separator", className: "menu-separator" });
   }
   function MenuRadio({ checked, hint, onSelect, children }) {
-    const close = (0, import_react7.useContext)(Close);
+    const close2 = (0, import_react7.useContext)(Close);
     return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
       "button",
       {
@@ -15356,7 +15380,7 @@
         className: "menu-item",
         onClick: () => {
           onSelect();
-          close();
+          close2();
         },
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "menu-mark", children: checked ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(LuCheck, { "aria-hidden": "true" }) : null }),
@@ -15440,9 +15464,63 @@
     return typeof text === "string" ? text : String(reason);
   }
 
+  // src/panel/cloud-view.tsx
+  var import_react11 = __toESM(require_react(), 1);
+
+  // src/panel/keys.ts
+  var import_react10 = __toESM(require_react(), 1);
+  function useEscape(leave) {
+    (0, import_react10.useEffect)(() => {
+      const onKey = (event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+        const field = event.target;
+        if (field.matches("textarea, input[type=text]")) field.blur();
+        else leave();
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, [leave]);
+  }
+  var submitOnEnter = (submit) => (event) => {
+    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    submit();
+  };
+
+  // src/cloud.ts
+  var LINK = /^(?:https:\/\/claude\.ai\/code\/)?(session_[A-Za-z0-9]{8,100})(?:[/?#]\S*)?$/;
+  var cloudUrl = (id) => `https://claude.ai/code${id ? `/${id}` : ""}`;
+  function sessionInText(text) {
+    return LINK.exec(text.trim())?.[1] ?? null;
+  }
+  var SENT_GRACE_MS = 3 * 6e4;
+  var MINUTE2 = 6e4;
+  var QUIET_AFTER_MS = 24 * 60 * MINUTE2;
+  var GROUPS = {
+    starting: "working",
+    asks: "needs-you",
+    "not-started": "failed",
+    working: "working",
+    "needs-you": "needs-you",
+    done: "done",
+    failed: "failed",
+    unknown: "unknown"
+  };
+  var STATES = new Set(Object.keys(GROUPS));
+  var count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  function cloudWarning({ git, branch, remote, unpushed, changed }) {
+    if (!git) return "This folder is not a Git repo, so the cloud session starts without files.";
+    if (!remote) return "This repo has no remote. Claude Code will ask in a terminal before it uploads the repo, with the history of every branch.";
+    if (branch === null) return "No branch is checked out here. Check one out, so the cloud knows where to start.";
+    if (unpushed === null) return `${branch} was never pushed, so the cloud starts without its commits${changed > 0 ? ` and ${count(changed, "changed file")}` : ""}.`;
+    const left = [unpushed > 0 ? count(unpushed, "unpushed commit") : "", changed > 0 ? count(changed, "changed file") : ""].filter(Boolean);
+    return left.length > 0 ? `The cloud starts from GitHub, without ${left.join(" and ")}.` : null;
+  }
+
   // src/panel/state.ts
   var POLL_MS = 5e3;
   var EVENT_DEBOUNCE_MS = 1e3;
+  var EMPTY_DRAFT = { goal: "", verify: "", workspaceId: "", where: "cloud" };
   var store = createStore({
     board: null,
     loadError: null,
@@ -15456,13 +15534,28 @@
     expanded: {},
     scroll: {},
     scrolledTo: null,
-    current: null
+    current: null,
+    composing: false,
+    detail: null,
+    revealed: 0,
+    draft: EMPTY_DRAFT,
+    replies: {},
+    options: null,
+    checked: null,
+    starting: false,
+    formError: null,
+    notice: null,
+    actions: {}
   });
   var VIEW_KEY = "panel.view";
   var pickView = ({ query, project, collapsed, expanded, scroll, scrolledTo }) => ({ query, project, collapsed, expanded, scroll, scrolledTo });
+  var PAGE_KEY = "panel.page";
+  var pickPage = ({ composing, detail, revealed, draft, replies }) => ({ composing, detail, revealed, draft, replies });
   async function restore() {
-    const [rawView, rawTab] = await Promise.all([orca.storage.get(VIEW_KEY), orca.storage.get(GROUP_BY_KEY)]);
+    const [rawView, rawTab, rawPage] = await Promise.all([orca.storage.get(VIEW_KEY), orca.storage.get(GROUP_BY_KEY), orca.storage.get(PAGE_KEY)]);
     const view = savedObject(rawView);
+    const page = savedObject(rawPage);
+    const draft = savedRecord(page.draft, isString);
     store.set({
       // Anything but 'status' is the Projects tab, as the worker reads it.
       tab: rawTab === "status" ? "status" : "project",
@@ -15471,7 +15564,12 @@
       collapsed: savedRecord(view.collapsed, isBoolean),
       expanded: savedRecord(view.expanded, isBoolean),
       scroll: savedRecord(view.scroll, isNumber),
-      scrolledTo: isString(view.scrolledTo) ? view.scrolledTo : null
+      scrolledTo: isString(view.scrolledTo) ? view.scrolledTo : null,
+      composing: page.composing === true,
+      detail: isString(page.detail) ? page.detail : null,
+      revealed: isNumber(page.revealed) ? page.revealed : 0,
+      draft: { ...EMPTY_DRAFT, ...draft, where: draft.where === "new" || draft.where === "here" ? draft.where : "cloud" },
+      replies: savedRecord(page.replies, isString)
     });
   }
   var rowsOf = (board) => (board?.groups ?? []).flatMap((group) => group.rows);
@@ -15479,6 +15577,9 @@
     const { board } = store.get();
     if (board && next.updatedAt <= board.updatedAt) return;
     store.set({ board: next, ...next.current !== void 0 ? { current: next.current } : {} });
+    if (board && next.total > board.total) store.set({ notice: null });
+    const { reveal } = next;
+    if (reveal && reveal.at > store.get().revealed) store.set({ revealed: reveal.at, detail: reveal.key, composing: false });
   }
   var latestRequest = 0;
   async function refresh(force = false) {
@@ -15522,18 +15623,18 @@
   var isFolded = (state, id) => state.collapsed[id] ?? id === "cleared";
   var toggle = (field, id, on) => store.set((state) => ({ [field]: { ...state[field], [id]: on } }));
   function focus({ key, project, group }) {
-    store.set({ current: key, note: null });
+    store.set({ current: key, note: null, detail: null, composing: false });
     const state = store.get();
     const id = state.tab === "status" ? group : projectId(project);
     if (id && isFolded(state, id)) toggle("collapsed", id, false);
     if (state.project !== "" && state.project !== project) store.set({ project: shownProject(state) === "" ? "" : project });
   }
-  async function closeProjects(projects) {
+  async function closeProjects(projects2) {
     store.set({ actionError: null });
     try {
-      accept(await orca.plugin.request("board.dismiss", { projects }));
+      accept(await orca.plugin.request("board.dismiss", { projects: projects2 }));
     } catch (reason) {
-      store.set({ actionError: `Could not close ${projects.length === 1 ? projects[0] : "those projects"}: ${message(reason)}` });
+      store.set({ actionError: `Could not close ${projects2.length === 1 ? projects2[0] : "those projects"}: ${message(reason)}` });
     }
   }
   async function restoreProjects() {
@@ -15554,12 +15655,13 @@
     const only = shownProject(state);
     return (row) => (only === "" || row.project === only) && matches(row, state.query);
   };
-  var finishedProjects = (projects) => new Set(projects.filter((group) => finished(group.status)).map((group) => group.project));
+  var finishedProjects = (projects2) => new Set(projects2.filter((group) => finished(group.status)).map((group) => group.project));
   async function start() {
     try {
       await restore();
       saveOnChange(store, VIEW_KEY, pickView);
       saveOnChange(store, GROUP_BY_KEY, (state) => state.tab);
+      saveOnChange(store, PAGE_KEY, pickPage);
     } catch (reason) {
       console.error(`Could not read the saved view: ${message(reason)}`);
     }
@@ -15588,23 +15690,133 @@
     await Promise.race([refresh(), new Promise((resolve) => setTimeout(resolve, 100))]);
   }
 
+  // src/panel/sessions.ts
+  var SLOW = { timeoutMs: 12e4 };
+  var IDEAS = [
+    { name: "Flaky tests", goal: "Find the tests that only fail now and then, fix the cause of each one, and open a PR.", verify: "each fixed test passes 20 times in a row" },
+    { name: "Dead code", goal: "Find code that nothing uses any more, remove it, and open a PR.", verify: "the build and every test still pass" },
+    { name: "Slow CI", goal: "Make CI faster without dropping a check, and open a PR.", verify: "the PR shows the time before and after" },
+    { name: "Bundle size", goal: "Make the JavaScript bundle smaller without changing what people see, and open a PR.", verify: "the PR shows the size before and after, and the pages still work" },
+    { name: "Outdated docs", goal: "Compare the docs with the code, correct what is out of date, and open a PR.", verify: "the PR names the code behind each correction" }
+  ];
+  var setDraft = (patch) => store.set(({ draft }) => ({ draft: { ...draft, ...patch }, formError: null }));
+  function placeOfDraft({ workspaces, focused }, { workspaceId }) {
+    return workspaces.find((place) => place.id === workspaceId) ?? workspaces.find((place) => place.id === focused) ?? workspaces[0];
+  }
+  function blocked(where, place, { cloudUnavailable }) {
+    if (where === "cloud") return cloudUnavailable ?? (place.local ? null : "A cloud session starts from a workspace on this computer.");
+    return where === "new" && !(place.git && place.projectId) ? "A new workspace needs a Git project." : null;
+  }
+  function whereOf(draft, place, options) {
+    return blocked(draft.where, place, options) === null ? draft.where : ["cloud", "new", "here"].find((where) => blocked(where, place, options) === null) ?? "here";
+  }
+  async function openForm() {
+    store.set({ composing: true, detail: null, formError: null, options: null, checked: null });
+    await loadOptions();
+  }
+  async function loadOptions() {
+    try {
+      store.set({ options: await orca.plugin.request("session.options", {}) });
+    } catch (reason) {
+      store.set({ formError: `Could not list your workspaces: ${message(reason)}` });
+    }
+  }
+  async function checkPlace(place) {
+    if (store.get().checked?.workspaceId === place.id) return;
+    store.set({ checked: { workspaceId: place.id, found: null } });
+    if (!place.local) return;
+    try {
+      const found = await orca.plugin.request("session.preflight", { workspaceId: place.id });
+      if (store.get().checked?.workspaceId === place.id) store.set({ checked: { workspaceId: place.id, found } });
+    } catch (reason) {
+      console.warn(`Could not check ${place.name}: ${message(reason)}`);
+    }
+  }
+  async function startDraft(place, where) {
+    const { draft, starting } = store.get();
+    if (starting || draft.goal.trim() === "") return;
+    store.set({ starting: true, formError: null });
+    try {
+      const { key } = await orca.plugin.request("session.start", { goal: draft.goal, verify: draft.verify, workspaceId: place.id, where }, SLOW);
+      store.set({
+        starting: false,
+        composing: false,
+        draft: { ...draft, goal: "", verify: "" },
+        // A followed session opens; a new one shows in the list, and says there how its start goes.
+        detail: sessionInText(draft.goal) ? key : null,
+        notice: key === null ? `Claude is starting in ${where === "new" ? `a new ${place.project} workspace` : place.name}. Its chat shows up here in a moment.` : null
+      });
+      void refresh();
+    } catch (reason) {
+      store.set({ starting: false, formError: message(reason) });
+    }
+  }
+  async function editAgain(row) {
+    setDraft({ goal: row.cloud?.goal ?? "", verify: "" });
+    await openForm();
+  }
+  var setAction = (key, action) => store.set(({ actions }) => ({ actions: { ...actions, [key]: action } }));
+  function openCloud(row) {
+    store.set({ detail: row.key, current: row.key, composing: false, note: null, actionError: null });
+    seen(row.key);
+  }
+  function seen(key) {
+    orca.plugin.request("cloud.seen", { key }).catch((reason) => console.warn(`Could not mark the session as read: ${message(reason)}`));
+  }
+  async function act(key, busy, run) {
+    if (store.get().actions[key]?.busy) return false;
+    setAction(key, { busy });
+    try {
+      await run();
+      setAction(key, {});
+      return true;
+    } catch (reason) {
+      setAction(key, { error: message(reason) });
+      return false;
+    }
+  }
+  var setReply = (key, text) => store.set(({ replies }) => ({ replies: { ...replies, [key]: text } }));
+  async function sendReply(key) {
+    const text = store.get().replies[key] ?? "";
+    if (text.trim() === "") return;
+    if (await act(key, "reply", () => orca.plugin.request("cloud.reply", { key, text }, SLOW))) setReply(key, "");
+  }
+  var bring = (key) => act(key, "bring", () => orca.plugin.request("cloud.bring", { key }, SLOW));
+  var showTerminal = (key) => act(key, "terminal", () => orca.plugin.request("cloud.terminal", { key }));
+  async function checkNow(key) {
+    try {
+      await orca.plugin.request("cloud.check", { key }, SLOW);
+    } catch (reason) {
+      setAction(key, { error: `Could not check the session: ${message(reason)}` });
+    }
+  }
+  async function remove(key) {
+    if (await act(key, "terminal", () => orca.plugin.request("cloud.remove", { key }))) {
+      store.set(({ replies: { [key]: _, ...replies } }) => ({ detail: null, replies }));
+      void refresh();
+    }
+  }
+  function openOnWeb(id) {
+    orca.shell?.openExternal(cloudUrl(id)).catch((reason) => store.set({ actionError: `Could not open claude.ai: ${message(reason)}` }));
+  }
+
   // src/panel/status.tsx
   var import_jsx_runtime4 = __toESM(require_jsx_runtime(), 1);
-  var TONE = { "needs-you": "question", failed: "bad", working: "working", done: "muted", cleared: "muted" };
-  var ICON = { "needs-you": LuMessageCircleQuestion, failed: LuCircleX, done: LuCircleCheck, cleared: LuCheck };
+  var TONE = { "needs-you": "question", failed: "bad", working: "working", unknown: "warn", done: "muted", cleared: "muted" };
+  var ICON = { "needs-you": LuMessageCircleQuestion, failed: LuCircleX, unknown: LuCircleDashed, done: LuCircleCheck, cleared: LuCheck };
   function StatusIcon({ status, unread = false, label }) {
     const Icon = status === "working" ? null : ICON[status];
     const tone = status === "done" && unread ? "ok" : TONE[status];
     return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: `status-icon tone-${tone}`, ...label ? { role: "img", "aria-label": label } : {}, children: Icon ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Icon, { "aria-hidden": "true" }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Spinner, {}) });
   }
   function countsLine(group) {
-    const parts = STATUS_ORDER.filter((id) => (group.counts[id] ?? 0) > 0).map((id) => `${group.counts[id]} ${STATUS_LABELS[id].toLowerCase()}`);
+    const parts = ALL_STATUSES.filter((id) => (group.counts[id] ?? 0) > 0).map((id) => `${group.counts[id]} ${STATUS_LABELS[id].toLowerCase()}`);
     if (group.unread > 0) parts.push(`${group.unread} new`);
     return parts.join(", ");
   }
   function Counts({ group }) {
     return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-      ["needs-you", "failed", "working"].map(
+      ["needs-you", "failed", "working", "unknown"].map(
         (id) => group.counts[id] ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "with-icon", children: [
           /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(StatusIcon, { status: id, label: STATUS_LABELS[id] }),
           group.counts[id]
@@ -15615,31 +15827,222 @@
     ] });
   }
 
-  // src/panel/board-view.tsx
+  // src/panel/cloud-view.tsx
   var import_jsx_runtime5 = __toESM(require_jsx_runtime(), 1);
+  var ago = (at, now) => shortAge(at, now) === "now" ? "just now" : `${shortAge(at, now)} ago`;
+  function CloudDetail({ row, cloud }) {
+    const { actions, replies } = useStore(store);
+    const now = useNow();
+    const heading = (0, import_react11.useRef)(null);
+    const { key } = row;
+    const leave = (0, import_react11.useCallback)(() => {
+      store.set({ detail: null });
+      requestAnimationFrame(() => document.querySelector(`[data-row="${CSS.escape(key)}"] [data-nav]`)?.focus({ preventScroll: true }));
+    }, [key]);
+    useEscape(leave);
+    (0, import_react11.useEffect)(() => heading.current?.focus({ preventScroll: true }), [key]);
+    (0, import_react11.useEffect)(() => {
+      if (row.unread) seen(key);
+    }, [key, row.unread]);
+    const { busy, error } = actions[key] ?? {};
+    const { id, state, problem } = cloud;
+    const text = replies[key] ?? "";
+    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "panel", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("header", { className: "header page-bar", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(IconButton, { icon: LuArrowLeft, label: "Back", onClick: leave }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "page-place truncate", children: row.emoji ? `${row.emoji} ${row.project}` : row.project }),
+        id ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(IconButton, { icon: LuRefreshCw, label: "Check now", busy: cloud.checking, onClick: () => void checkNow(key) }) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(IconButton, { icon: LuExternalLink, label: "Open on claude.ai", onClick: () => openOnWeb(id) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("main", { className: "scroll page", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h2", { ref: heading, tabIndex: -1, className: "cloud-title", children: row.title }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "cloud-facts", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: `with-icon tone-${TONE[row.group]}`, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StatusIcon, { status: row.group }),
+            state === "starting" ? "Starting" : STATUS_LABELS[row.group]
+          ] }),
+          cloud.branch ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: `from ${cloud.branch}` }) : null,
+          cloud.checkedAt ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "data-tip": fullDate(cloud.checkedAt), children: `checked ${ago(cloud.checkedAt, now)}` }) : null
+        ] }),
+        problem ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Callout, { tone: state === "not-started" ? "bad" : "warn", action: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Remedy, { row, cloud }), children: problem }) : null,
+        cloud.reply ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "cloud-reply", children: cloud.reply }) : null,
+        error ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Callout, { tone: "bad", children: error }) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "cloud-actions", children: [
+          cloud.canBring ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { icon: LuMonitorDown, busy: busy === "bring", disabled: busy !== void 0, tip: "Continue this session in a new workspace", onClick: () => void bring(key), children: "Bring to this computer" }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "ghost", disabled: busy !== void 0, tip: id ? "The session keeps running in the cloud" : void 0, onClick: () => void remove(key), children: "Remove from list" })
+        ] })
+      ] }),
+      id && state === "needs-you" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "reply", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "primary", icon: LuExternalLink, className: "grow", onClick: () => openOnWeb(id), children: "Answer on claude.ai" }) }) : id ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        "form",
+        {
+          className: "reply",
+          onSubmit: (event) => {
+            event.preventDefault();
+            void sendReply(key);
+          },
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              "textarea",
+              {
+                className: "field",
+                "aria-label": "Reply",
+                placeholder: "Message Claude",
+                rows: 1,
+                value: text,
+                readOnly: busy === "reply",
+                onChange: (event) => setReply(key, event.target.value),
+                onKeyDown: submitOnEnter(() => void sendReply(key))
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { type: "submit", variant: "primary", busy: busy === "reply", disabled: busy !== void 0 || text.trim() === "", children: "Send" })
+          ]
+        }
+      ) : null
+    ] });
+  }
+  function Remedy({ row, cloud }) {
+    if (cloud.state === "asks") {
+      return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { className: "slim", onClick: () => void showTerminal(row.key), children: "Show terminal" });
+    }
+    if (cloud.state === "not-started" && cloud.goal) {
+      return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { className: "slim", onClick: () => void editAgain(row), children: "Edit and try again" });
+    }
+    return cloud.id ? null : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { className: "slim", onClick: () => openOnWeb(null), children: "Open claude.ai" });
+  }
+
+  // src/panel/session-form.tsx
+  var import_react12 = __toESM(require_react(), 1);
+  var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
+  var WHERE = [
+    { value: "cloud", label: "Cloud" },
+    { value: "new", label: "New workspace" },
+    { value: "here", label: "This workspace" }
+  ];
+  var close = () => store.set({ composing: false });
+  function SessionForm() {
+    const { draft, options, checked, starting, formError, board } = useStore(store);
+    const goal = (0, import_react12.useRef)(null);
+    const place = options ? placeOfDraft(options, draft) : void 0;
+    useEscape(close);
+    (0, import_react12.useEffect)(() => {
+      goal.current?.focus();
+      if (store.get().options === null) void loadOptions();
+    }, []);
+    (0, import_react12.useEffect)(() => {
+      if (place) void checkPlace(place);
+    }, [place?.id]);
+    const link = sessionInText(draft.goal) !== null;
+    const where = options && place ? whereOf(draft, place, options) : "cloud";
+    const found = checked && checked.workspaceId === place?.id ? checked.found : null;
+    const warning = !link && where === "cloud" && found ? cloudWarning(found) : null;
+    const submit = () => {
+      if (place) void startDraft(place, where);
+    };
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+      "form",
+      {
+        className: "panel",
+        onSubmit: (event) => {
+          event.preventDefault();
+          submit();
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("header", { className: "header page-bar", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(IconButton, { icon: LuArrowLeft, label: "Back", onClick: close }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h2", { className: "page-title truncate", children: "New session" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(MenuButton, { icon: LuLightbulb, label: "Ideas", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(MenuPage, { children: IDEAS.map((idea) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(MenuRadio, { checked: draft.goal === idea.goal, onSelect: () => setDraft({ goal: idea.goal, verify: idea.verify }), children: idea.name }, idea.name)) }) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("main", { className: "scroll page", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "textarea",
+              {
+                ref: goal,
+                className: "field goal",
+                "aria-label": "Goal",
+                placeholder: "What should Claude get done? Or paste a claude.ai/code link to follow that session.",
+                rows: 6,
+                value: draft.goal,
+                readOnly: starting,
+                onChange: (event) => setDraft({ goal: event.target.value }),
+                onKeyDown: submitOnEnter(submit)
+              }
+            ),
+            options === null ? formError ? null : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(LoadingRows, { label: "Loading your workspaces", rows: 2 }) : place ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+              link ? null : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "form-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "Done when" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                  "input",
+                  {
+                    className: "field",
+                    type: "text",
+                    placeholder: found?.verifySkill ? "The repo's verify skill passes" : "npm test passes, /login loads",
+                    value: draft.verify,
+                    readOnly: starting,
+                    onChange: (event) => setDraft({ verify: event.target.value })
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "form-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: link ? "Project" : "Start from" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("select", { className: "field", value: place.id, disabled: starting, onChange: (event) => setDraft({ workspaceId: event.target.value }), children: projects(options.workspaces).map(([project, places]) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("optgroup", { label: project, children: places.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: item.id, children: item.name === project && item.branch ? `${project} (${item.branch})` : item.name }, item.id)) }, project)) })
+              ] }),
+              link ? null : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "form-row", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { id: "run-in", children: "Run in" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "choices", role: "radiogroup", "aria-labelledby": "run-in", children: WHERE.map(({ value, label }) => {
+                  const reason = blocked(value, place, options);
+                  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "choice", "data-tip": reason ?? void 0, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { type: "radio", name: "where", "aria-label": label, checked: where === value, disabled: starting || reason !== null, onChange: () => setDraft({ where: value }) }),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: label })
+                  ] }, value);
+                }) })
+              ] })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Callout, { tone: "warn", children: "Add a project to Orca first." }),
+            warning ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Callout, { tone: "warn", children: warning }) : null,
+            formError ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Callout, { tone: "bad", children: formError }) : null
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("footer", { className: "footer form-footer", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Button, { type: "submit", variant: "primary", busy: starting, disabled: starting || !place || draft.goal.trim() === "", tip: board?.mac === false ? "Ctrl+Enter" : "⌘↩", children: link ? "Follow session" : where === "cloud" ? "Start in the cloud" : "Start" }) })
+        ]
+      }
+    );
+  }
+  function projects(places) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const place of places) groups.set(place.project, [...groups.get(place.project) ?? [], place]);
+    return [...groups].sort(([a], [b]) => a.localeCompare(b));
+  }
+
+  // src/panel/board-view.tsx
+  var import_jsx_runtime7 = __toESM(require_jsx_runtime(), 1);
   var STATUS_PAGE = 6;
   var PROJECT_PAGE = 4;
   var named = (group) => group.emoji ? `${group.emoji} ${group.project}` : group.project;
+  function Page() {
+    const { composing, detail, board } = useStore(store);
+    if (composing) return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(SessionForm, {});
+    const row = detail === null ? void 0 : rowsOf(board).find((item) => item.key === detail);
+    return row?.cloud ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(CloudDetail, { row, cloud: row.cloud }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(BoardView, {});
+  }
   function BoardView() {
     const state = useStore(store);
-    const panelId = (0, import_react10.useId)();
-    const scroller = (0, import_react10.useRef)(null);
+    const panelId = (0, import_react13.useId)();
+    const scroller = (0, import_react13.useRef)(null);
     const { board, tab } = state;
     useSavedScroll(store, scroller, tab, board !== null);
     useCurrentInView(scroller, state.current, state.scrolledTo);
     useListNav(scroller);
     useSearchKey();
-    const projects = allProjects(state);
-    const ready = projects.length > 0;
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "panel", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("header", { className: "header", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "toolbar", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(SearchField, { label: "Search chats", placeholder: "Chats, projects or replies", value: state.query, onChange: (query) => store.set({ query }) }),
-          projects.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ProjectMenu, { projects }) : null,
-          board ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Shortcuts, { mac: board.mac ?? true, tab, projects: Math.min(projects.length, 9) }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(IconButton, { icon: LuRefreshCw, label: "Refresh", busy: state.reloading, onClick: () => void refresh(true) })
+    const projects2 = allProjects(state);
+    const ready = projects2.length > 0;
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "panel", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("header", { className: "header", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "toolbar", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(SearchField, { label: "Search chats", placeholder: "Chats, projects or replies", value: state.query, onChange: (query) => store.set({ query }) }),
+          projects2.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ProjectMenu, { projects: projects2 }) : null,
+          board ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Shortcuts, { mac: board.mac ?? true, tab, projects: Math.min(projects2.length, 9) }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(IconButton, { icon: LuPlus, label: "New session", onClick: () => void openForm() }),
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(IconButton, { icon: LuRefreshCw, label: "Refresh", busy: state.reloading, onClick: () => void refresh(true) })
         ] }),
-        ready ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        ready ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
           Tabs,
           {
             label: "Group chats by",
@@ -15653,16 +16056,16 @@
           }
         ) : null
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("main", { ref: scroller, id: panelId, className: "scroll", ...ready ? { role: "tabpanel", "aria-labelledby": `${panelId}-${tab}` } : {}, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Messages, {}),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ActiveProject, { projects }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Chats, { projects })
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("main", { ref: scroller, id: panelId, className: "scroll", ...ready ? { role: "tabpanel", "aria-labelledby": `${panelId}-${tab}` } : {}, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Messages, {}),
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ActiveProject, { projects: projects2 }),
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Chats, { projects: projects2 })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Footer, { projects })
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Footer, { projects: projects2 })
     ] });
   }
   function useCurrentInView(scroller, current, scrolledTo) {
-    (0, import_react10.useLayoutEffect)(() => {
+    (0, import_react13.useLayoutEffect)(() => {
       if (current === scrolledTo) return;
       const row = scroller.current?.querySelector(".row.is-current, .section-header.is-current");
       if (current !== null && !row) return;
@@ -15671,38 +16074,39 @@
     });
   }
   function Messages() {
-    const { board, loadError, actionError, note, current } = useStore(store);
+    const { board, loadError, actionError, note, notice, current } = useStore(store);
     const hint = note !== null && note.key === current && !actionError ? note.text : null;
     const missing = board?.truncated ? "Orca cut its workspace list short, so older chats are not shown." : board?.missingHosts?.length ? `Chats on ${board.missingHosts.join(", ")} are not shown: Orca's CLI does not reach them from here.` : null;
-    if (!loadError && !actionError && !hint && !missing) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "messages", children: [
-      actionError ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Callout, { tone: "bad", onDismiss: () => store.set({ actionError: null }), children: actionError }) : null,
-      hint ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Callout, { tone: "muted", onDismiss: () => store.set({ note: null }), children: hint }) : null,
-      loadError ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    if (!loadError && !actionError && !hint && !notice && !missing) return null;
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "messages", children: [
+      actionError ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Callout, { tone: "bad", onDismiss: () => store.set({ actionError: null }), children: actionError }) : null,
+      notice ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Callout, { tone: "muted", onDismiss: () => store.set({ notice: null }), children: notice }) : null,
+      hint ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Callout, { tone: "muted", onDismiss: () => store.set({ note: null }), children: hint }) : null,
+      loadError ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
         Callout,
         {
           tone: "bad",
-          action: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { className: "slim", onClick: () => void refresh(true), children: "Try again" }),
+          action: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Button, { className: "slim", onClick: () => void refresh(true), children: "Try again" }),
           children: loadError
         }
       ) : null,
-      missing ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Callout, { tone: "warn", children: missing }) : null
+      missing ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Callout, { tone: "warn", children: missing }) : null
     ] });
   }
-  function ActiveProject({ projects }) {
+  function ActiveProject({ projects: projects2 }) {
     const only = shownProject(useStore(store));
-    const group = projects.find((project) => project.project === only);
+    const group = projects2.find((project) => project.project === only);
     if (!group) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "chips", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Chip, { label: "Show all projects", onRemove: () => store.set({ project: "" }), children: named(group) }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "chips", children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Chip, { label: "Show all projects", onRemove: () => store.set({ project: "" }), children: named(group) }) });
   }
-  function ProjectMenu({ projects }) {
+  function ProjectMenu({ projects: projects2 }) {
     const state = useStore(store);
     const only = shownProject(state);
     const mac = state.board?.mac ?? true;
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(MenuButton, { icon: LuListFilter, label: "Filter by project", active: only !== "", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(MenuPage, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(MenuRadio, { checked: only === "", onSelect: () => store.set({ project: "" }), children: "All projects" }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(MenuSeparator, {}),
-      alphabetical(projects).map((group, i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(MenuButton, { icon: LuListFilter, label: "Filter by project", active: only !== "", children: /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(MenuPage, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(MenuRadio, { checked: only === "", onSelect: () => store.set({ project: "" }), children: "All projects" }),
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(MenuSeparator, {}),
+      alphabetical(projects2).map((group, i) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
         MenuRadio,
         {
           checked: only === group.project,
@@ -15714,34 +16118,34 @@
       ))
     ] }) });
   }
-  function Shortcuts({ mac, tab, projects }) {
+  function Shortcuts({ mac, tab, projects: projects2 }) {
     const key = (combo) => keyLabel(combo, mac);
     const range = (n) => [n === 1 ? key(SHORTCUT_KEYS.project(1)) : `${key(SHORTCUT_KEYS.project(1))}…${n}`];
     const section = tab === "status" ? "status" : "project";
     const items = [
       ["Next chat that needs you", [key(SHORTCUT_KEYS.nextChat)]],
       [`Previous / next ${section}`, [key(SHORTCUT_KEYS.previousProject), key(SHORTCUT_KEYS.nextProject)]],
-      ...tab === "status" ? [[`Go to ${STATUS_ORDER.map((id) => STATUS_LABELS[id]).join(", ")}`, range(STATUS_ORDER.length)]] : projects > 0 ? [[projects === 1 ? "Go to project 1" : `Go to project 1–${projects}`, range(projects)]] : [],
+      ...tab === "status" ? [[`Go to ${STATUS_ORDER.map((id) => STATUS_LABELS[id]).join(", ")}`, range(STATUS_ORDER.length)]] : projects2 > 0 ? [[projects2 === 1 ? "Go to project 1" : `Go to project 1–${projects2}`, range(projects2)]] : [],
       [`Previous / next chat in ${section}`, [key(SHORTCUT_KEYS.previousChatInProject), key(SHORTCUT_KEYS.nextChatInProject)]],
       ["Show this panel", [key(SHORTCUT_KEYS.showPanel)]]
     ];
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(MenuButton, { icon: LuKeyboard, label: "Keyboard shortcuts", popup: "dialog", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("dl", { className: "shortcuts", children: items.map(([label, keys]) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("dt", { children: label }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("dd", { children: keys.map((combo) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("kbd", { children: combo }, combo)) })
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(MenuButton, { icon: LuKeyboard, label: "Keyboard shortcuts", popup: "dialog", children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("dl", { className: "shortcuts", children: items.map(([label, keys]) => /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("dt", { children: label }),
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("dd", { children: keys.map((combo) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("kbd", { children: combo }, combo)) })
     ] }, label)) }) });
   }
-  function Chats({ projects }) {
+  function Chats({ projects: projects2 }) {
     const state = useStore(store);
     const now = useNow();
     const { board, tab, current } = state;
-    if (board === null) return state.loadError ? null : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(LoadingRows, { label: "Loading chats" });
+    if (board === null) return state.loadError ? null : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(LoadingRows, { label: "Loading chats" });
     const shown = isShown(state);
     const groups = board.groups.map((group) => ({ ...group, rows: group.rows.filter(shown) })).filter((group) => group.rows.length > 0);
     if (groups.length === 0) {
       if (state.query.trim() !== "") {
-        return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Empty, { icon: LuBot, title: "No chats match", action: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { onClick: () => store.set({ query: "", project: "" }), children: "Clear search" }) });
+        return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Empty, { icon: LuBot, title: "No chats match", action: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Button, { onClick: () => store.set({ query: "", project: "" }), children: "Clear search" }) });
       }
-      return (board.closed?.length ?? 0) > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Empty, { icon: LuBot, title: "Every project is closed", action: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { onClick: () => void restoreProjects(), children: "Show closed projects" }), children: "Closed projects come back when a chat in them changes." }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Empty, { icon: LuBot, title: "No chats yet", children: "Chats you start in any project show up here." });
+      return (board.closed?.length ?? 0) > 0 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Empty, { icon: LuBot, title: "Every project is closed", action: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Button, { onClick: () => void restoreProjects(), children: "Show closed projects" }), children: "Closed projects come back when a chat in them changes." }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Empty, { icon: LuBot, title: "No chats yet", action: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Button, { onClick: () => void openForm(), children: "New session" }), children: "Chats you start in any project show up here." });
     }
     const section = (id, rows) => {
       const open = !isFolded(state, id);
@@ -15750,35 +16154,35 @@
     if (tab === "status") {
       return groups.map((group) => {
         const unread = group.rows.filter((row) => row.unread).length;
-        return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
           Section,
           {
             title: group.label,
-            leading: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StatusIcon, { status: group.id }),
-            extra: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-              unread > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(UnreadDot, { label: `${unread} new` }) : null,
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "total", children: group.rows.length })
+            leading: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(StatusIcon, { status: group.id }),
+            extra: /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(import_jsx_runtime7.Fragment, { children: [
+              unread > 0 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(UnreadDot, { label: `${unread} new` }) : null,
+              /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "total", children: group.rows.length })
             ] }),
             ...section(group.id, group.rows),
-            children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ChatRows, { id: group.id, rows: group.rows, page: STATUS_PAGE, now })
+            children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ChatRows, { id: group.id, rows: group.rows, page: STATUS_PAGE, now })
           },
           group.id
         );
       });
     }
-    const done = finishedProjects(projects);
+    const done = finishedProjects(projects2);
     return byProject(groups.flatMap((group) => group.rows)).map((group) => {
       const id = projectId(group.project);
-      return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
         Section,
         {
           title: group.project,
-          leading: group.emoji ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "emoji", children: group.emoji }) : null,
-          extra: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Counts, { group }),
+          leading: group.emoji ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "emoji", children: group.emoji }) : null,
+          extra: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Counts, { group }),
           tip: countsLine(group),
-          action: done.has(group.project) ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(RowAction, { icon: LuX, label: `Close ${group.project}`, "data-tip": "Hide this finished project until one of its chats changes", onClick: () => void closeProjects([group.project]) }) : null,
+          action: done.has(group.project) ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(RowAction, { icon: LuX, label: `Close ${group.project}`, "data-tip": "Hide this finished project until one of its chats changes", onClick: () => void closeProjects([group.project]) }) : null,
           ...section(id, group.rows),
-          children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ChatRows, { id, rows: group.rows, page: PROJECT_PAGE, now, inProject: true })
+          children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ChatRows, { id, rows: group.rows, page: PROJECT_PAGE, now, inProject: true })
         },
         id
       );
@@ -15788,9 +16192,9 @@
     const { expanded, current } = useStore(store);
     const all = expanded[id] === true;
     const shown = all ? rows : rows.filter((row, i) => i < page || row.key === current);
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "rows", children: shown.map((row) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ChatRow, { row, now, inProject }, row.key)) }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ShowMore, { hidden: rows.length - shown.length, open: all && rows.length > page, onToggle: () => toggle("expanded", id, !all) })
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(import_jsx_runtime7.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("ul", { className: "rows", children: shown.map((row) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ChatRow, { row, now, inProject }, row.key)) }),
+      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ShowMore, { hidden: rows.length - shown.length, open: all && rows.length > page, onToggle: () => toggle("expanded", id, !all) })
     ] });
   }
   function ChatRow({ row, now, inProject }) {
@@ -15798,58 +16202,66 @@
     const place = [];
     if (inProject && !finished(row.group) && row.group !== "working") {
       place.push(
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: `tone-${TONE[row.group]}`, children: STATUS_LABELS[row.group] }, "status")
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: `tone-${TONE[row.group]}`, children: STATUS_LABELS[row.group] }, "status")
       );
     }
     if (!inProject) {
       place.push(
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "truncate", children: row.emoji ? `${row.emoji} ${row.project}` : row.project }, "project")
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "truncate", children: row.emoji ? `${row.emoji} ${row.project}` : row.project }, "project")
+      );
+    }
+    if (row.cloud) {
+      place.push(
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "with-icon", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(LuCloud, { "aria-hidden": "true" }),
+          "Cloud"
+        ] }, "cloud")
       );
     }
     if (row.workspace) {
       place.push(
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "truncate", children: row.workspace }, "workspace")
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "truncate", children: row.workspace }, "workspace")
       );
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
       Row,
       {
         id: row.key,
-        icon: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StatusIcon, { status: row.group, unread: row.unread, label: STATUS_LABELS[row.group] }),
+        icon: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(StatusIcon, { status: row.group, unread: row.unread, label: STATUS_LABELS[row.group] }),
         title: row.title,
         strong: row.unread,
         at: row.since,
         now,
         current: current === row.key,
-        onOpen: () => void openRow(row),
-        trailing: row.unread ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(UnreadDot, { label: "New" }) : null,
+        onOpen: () => row.cloud ? openCloud(row) : void openRow(row),
+        trailing: row.unread ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(UnreadDot, { label: "New" }) : null,
         children: [
-          row.preview ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "row-preview truncate", children: row.preview }) : null,
-          place.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "row-line", children: place }) : null
+          row.preview ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "row-preview truncate", children: row.preview }) : null,
+          place.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "row-line", children: place }) : null
         ]
       }
     );
   }
-  function Footer({ projects }) {
+  function Footer({ projects: projects2 }) {
     const state = useStore(store);
     const closed = state.board?.closed ?? [];
     const shown = new Set(rowsShown(state));
-    const done = [...finishedProjects(projects)].filter((project) => shown.has(project));
-    if (projects.length === 0 || closed.length === 0 && done.length < 2) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("footer", { className: "footer", children: [
-      closed.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "ghost", "aria-label": `Show ${closed.length} closed ${closed.length === 1 ? "project" : "projects"}`, tip: closed.join(", "), onClick: () => void restoreProjects(), children: `Show ${closed.length} closed` }) : null,
-      done.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(Button, { variant: "ghost", tip: `Hide until a chat in them changes: ${done.join(", ")}`, onClick: () => void closeProjects(done), children: `Close ${done.length} finished` }) : null
+    const done = [...finishedProjects(projects2)].filter((project) => shown.has(project));
+    if (projects2.length === 0 || closed.length === 0 && done.length < 2) return null;
+    return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("footer", { className: "footer", children: [
+      closed.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Button, { variant: "ghost", "aria-label": `Show ${closed.length} closed ${closed.length === 1 ? "project" : "projects"}`, tip: closed.join(", "), onClick: () => void restoreProjects(), children: `Show ${closed.length} closed` }) : null,
+      done.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Button, { variant: "ghost", tip: `Hide until a chat in them changes: ${done.join(", ")}`, onClick: () => void closeProjects(done), children: `Close ${done.length} finished` }) : null
     ] });
   }
   var rowsShown = (state) => (state.board?.groups ?? []).flatMap((group) => group.rows.filter(isShown(state)).map((row) => row.project));
 
   // src/panel/main.tsx
-  var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
+  var import_jsx_runtime8 = __toESM(require_jsx_runtime(), 1);
   void start().finally(
     () => (0, import_client.createRoot)(document.getElementById("app")).render(
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(BoardView, {}),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TooltipLayer, {})
+      /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_jsx_runtime8.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(Page, {}),
+        /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(TooltipLayer, {})
       ] })
     )
   );

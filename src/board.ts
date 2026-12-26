@@ -1,11 +1,13 @@
 // Turns `orca worktree ps --json` and `orca repo list --json` output into the rows the panel shows.
 // Pure functions only, so tests can feed them fixtures.
+import type { CloudView } from './cloud'
 
 /**
  * A chat's status group. `cleared` is a finished chat you cleared in Orca: Orca's sidebar then shows
- * it with no status, so the board does not call it Done either.
+ * it with no status, so the board does not call it Done either. `unknown` is a cloud session whose
+ * last check read nothing.
  */
-export type GroupId = 'needs-you' | 'failed' | 'working' | 'done' | 'cleared'
+export type GroupId = 'needs-you' | 'failed' | 'working' | 'unknown' | 'done' | 'cleared'
 
 export type BoardRow = {
   /** Orca session id of the chat or terminal agent; unique per row. */
@@ -33,6 +35,8 @@ export type BoardRow = {
   path: string
   /** Host that owns the workspace (`local`, `ssh:…`, `runtime:…`), or null when Orca records none. */
   hostId: string | null
+  /** Set for a Claude session that runs in the cloud and has no workspace here. */
+  cloud?: CloudView
 }
 
 export type BoardGroup = { id: GroupId; label: string; rows: BoardRow[] }
@@ -51,6 +55,8 @@ export type Board = {
   mac?: boolean
   /** The chat Orca shows now, as far as a plugin can tell (see `shownChat`); the panel marks its row. */
   current?: string | null
+  /** A shortcut went to this cloud session at `at`: the panel opens it, also when it was closed then. */
+  reveal?: { key: string; at: number }
 }
 
 export type PsAgent = {
@@ -100,11 +106,14 @@ const GROUP_LABELS: Record<GroupId, string> = {
   'needs-you': 'Needs you',
   failed: 'Failed',
   working: 'Working',
+  unknown: 'Unknown',
   done: 'Done',
   cleared: 'Cleared'
 }
 
-const GROUP_ORDER: GroupId[] = ['needs-you', 'failed', 'working', 'done', 'cleared']
+const GROUP_ORDER: GroupId[] = ['needs-you', 'failed', 'working', 'unknown', 'done', 'cleared']
+/** Unknown has no number, so the numbers of the others are the same with and without cloud sessions. */
+const NUMBERED = GROUP_ORDER.filter((id) => id !== 'unknown')
 
 const NEEDS_YOU = new Set(['blocked', 'waiting', 'permission', 'needs-input', 'input'])
 const FAILED_OUTCOMES = new Set(['failure', 'interruption'])
@@ -272,7 +281,8 @@ export function runsIn(row: ChatPlace, place: Place): boolean {
 
 /** Sorts rows into the status groups, needing-you first, unread then newest first inside each. */
 export function groupRows(rows: BoardRow[]): BoardGroup[] {
-  return GROUP_ORDER.map((id) => ({
+  // Only cloud sessions can be Unknown, so that group is there only when it has one.
+  return GROUP_ORDER.filter((id) => id !== 'unknown' || rows.some((row) => row.group === id)).map((id) => ({
     id,
     label: GROUP_LABELS[id],
     rows: rows
@@ -373,8 +383,10 @@ export type ProjectGroup = {
 }
 
 export const STATUS_LABELS = GROUP_LABELS
-/** The status groups in the Status tab's order; Cmd+Alt+1 to 4 open them on that tab. */
-export const STATUS_ORDER: readonly GroupId[] = GROUP_ORDER
+/** Every status group, most urgent first. */
+export const ALL_STATUSES: readonly GroupId[] = GROUP_ORDER
+/** The status groups Cmd+Alt+1 to 5 open on the Status tab. */
+export const STATUS_ORDER: readonly GroupId[] = NUMBERED
 
 /**
  * Regroups the board by project, the way herdr rolls each workspace up to its most urgent agent:
@@ -519,7 +531,7 @@ export function stepInSection(sections: Section[], current: BoardRow | null, by:
 export function numberedSections(board: Board, by: GroupBy): Section[] {
   return by === 'project'
     ? alphabetical(projectOrder(board)).map((project) => ({ id: project.project, rows: project.rows }))
-    : GROUP_ORDER.map((id) => ({ id, rows: board.groups.find((group) => group.id === id)?.rows ?? [] }))
+    : NUMBERED.map((id) => ({ id, rows: board.groups.find((group) => group.id === id)?.rows ?? [] }))
 }
 
 /**

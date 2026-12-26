@@ -2,7 +2,7 @@
 // most urgent chat, as herdr does) or by status (as the Orca phone app does).
 import { createRoot } from 'react-dom/client'
 import { TooltipLayer } from '../ui/tooltip'
-import { BoardView } from './board-view'
+import { Page } from './board-view'
 import { start } from './state'
 import '../ui/ui.css'
 import './panel.css'
@@ -11,7 +11,7 @@ import './panel.css'
 void start().finally(() =>
   createRoot(document.getElementById('app')!).render(
     <>
-      <BoardView />
+      <Page />
       <TooltipLayer />
     </>
   )

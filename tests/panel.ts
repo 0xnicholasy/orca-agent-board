@@ -1,7 +1,8 @@
 // Drives the built panel. Plain Node runs this file (`npm test`): Orca's own test runner cannot load a DOM.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildBoard, type Board } from '../src/board.ts'
+import { buildBoard, groupRows, type Board } from '../src/board.ts'
+import { cloudRow, type CloudSession } from '../src/cloud.ts'
 import { NOW, ps, repos } from '../src/fixtures.ts'
 import { mountPanel } from '../src/ui/panel-harness.ts'
 import { shortAge } from '../src/ui/time.ts'
@@ -263,3 +264,112 @@ test('ages stay one short token so they never wrap; an unknown time shows none',
   assert.deepEqual(ages, ['now', '47m', '3h', '2d', '2y', 'now'])
   assert.equal(shortAge(0, NOW), '')
 })
+
+// ---- Sessions
+
+const SESSION = 'session_01AbCdEfGhJkMnPqRsTuVwXy'
+const cloudBoard = (own: Partial<CloudSession> = {}): Board => {
+  const row = cloudRow({ key: 'cloud:1', id: SESSION, title: 'Fix the flaky tests', project: 'webapp-frontend', projectId: 'p1', branch: 'main', state: 'needs-you', since: NOW, createdAt: NOW, unread: true, reply: 'Red or blue?', ...own }, '🖥️', false)
+  return { ...board, updatedAt: NOW + 1, groups: groupRows([...board.groups.flatMap((group) => group.rows), row]) }
+}
+const place = (id: string, own: object = {}) => ({ id, name: id, project: 'webapp-frontend', projectId: 'p1', path: `/w/${id}`, branch: 'main', hostId: 'local', git: true, local: true, ...own })
+const sessionRequests: Requests = {
+  'session.options': () => ({ workspaces: [place('dev'), place('far', { hostId: 'ssh:box', local: false })], focused: 'dev', cloudUnavailable: null }),
+  'session.preflight': () => ({ git: true, branch: 'main', remote: true, unpushed: 1, changed: 0, verifySkill: false }),
+  'cloud.seen': () => ({ ok: true })
+}
+
+test('starts a session in the cloud from a goal, and keeps the goal when that fails', () => {
+  let broken = true
+  return withPanel(
+    async (view) => {
+      await view.press('New session')
+      assert.ok(view.text().includes('The cloud starts from GitHub, without 1 unpushed commit.'), view.text())
+      await view.type('Goal', 'Fix the login')
+      await view.press('Start in the cloud')
+      assert.ok(view.find('[role=alert]', /not signed in/))
+      assert.equal(view.valueOf('Goal'), 'Fix the login')
+      broken = false
+      await view.press('Start in the cloud')
+      assert.deepEqual(asked(view, 'session.start').at(-1), { goal: 'Fix the login', verify: '', workspaceId: 'dev', where: 'cloud' })
+      await view.press('New session')
+      assert.equal(view.valueOf('Goal'), '')
+    },
+    {
+      requests: {
+        ...sessionRequests,
+        'session.start': () => {
+          if (broken) throw new Error('Claude Code is not signed in.')
+          return { key: 'cloud:1' }
+        }
+      }
+    }
+  )
+})
+
+test('a workspace on another computer cannot start in the cloud, and a link is followed instead of started', () =>
+  withPanel(
+    async (view) => {
+      assert.equal(view.find('input[type=radio]', 'Cloud')!.matches(':disabled'), true)
+      assert.equal(view.find('input[type=radio]', 'New workspace')!.matches(':checked'), true)
+      await view.type('Goal', `https://claude.ai/code/${SESSION}`)
+      assert.ok(view.find('button', 'Follow session'))
+      assert.equal(view.all('input[type=radio]').length, 0)
+    },
+    { requests: sessionRequests, storage: { 'panel.page': { composing: true, draft: { workspaceId: 'far' } } } }
+  ))
+
+test('a question from a cloud session is answered on claude.ai, where Claude can read the answer', () =>
+  withPanel(
+    async (view) => {
+      await openChat(view, 'cloud:1')
+      assert.ok(view.text().includes('Red or blue?'))
+      assert.equal(view.all('textarea').length, 0)
+      await view.press('Answer on claude.ai')
+      assert.deepEqual(view.opened, [`https://claude.ai/code/${SESSION}`])
+    },
+    { requests: { ...sessionRequests, 'board.get': () => cloudBoard() } }
+  ))
+
+test('a cloud session opens in the panel, takes a reply and can be brought here', () =>
+  withPanel(
+    async (view) => {
+      await openChat(view, 'cloud:1')
+      assert.ok(view.text().includes('Fixed the two flaky tests.'))
+      assert.equal(asked(view, 'board.open').length, 0)
+      assert.ok(asked(view, 'cloud.seen').length > 0)
+      await view.type('Reply', 'Open a PR')
+      await view.press('Send')
+      assert.deepEqual(asked(view, 'cloud.reply'), [{ key: 'cloud:1', text: 'Open a PR' }])
+      assert.equal(view.valueOf('Reply'), '')
+      await view.press('Bring to this computer')
+      assert.ok(view.find('[role=alert]', /setup failed/))
+      await view.press('Open on claude.ai')
+      assert.deepEqual(view.opened, [`https://claude.ai/code/${SESSION}`])
+      await view.press('Back')
+      assert.ok(row(view, 'cloud:1'))
+    },
+    {
+      requests: {
+        ...sessionRequests,
+        'board.get': () => cloudBoard({ state: 'done', reply: 'Fixed the two flaky tests.' }),
+        'cloud.reply': () => ({ sent: true }),
+        'cloud.bring': () => {
+          throw new Error('The workspace setup failed.')
+        }
+      }
+    }
+  ))
+
+test('a shortcut to a cloud session opens it once, and a failed start gives its goal back', () =>
+  withPanel(
+    async (view) => {
+      assert.ok(view.text().includes('Error: not signed in'))
+      await view.press('Edit and try again')
+      assert.equal(view.valueOf('Goal'), 'Fix the login')
+      await view.press('Back')
+      await view.send('board.changed', { ...cloudBoard(), updatedAt: NOW + 5, reveal: { key: 'cloud:1', at: NOW } })
+      assert.ok(row(view, 'cloud:1'), 'the same reveal does not open it again')
+    },
+    { requests: { ...sessionRequests, 'board.get': () => ({ ...cloudBoard({ id: null, state: 'not-started', reply: '', problem: 'Error: not signed in', goal: 'Fix the login' }), reveal: { key: 'cloud:1', at: NOW } }) } }
+  ))

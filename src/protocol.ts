@@ -1,7 +1,21 @@
 // The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
 import type { Board, GroupId } from './board'
+import type { Preflight } from './cloud'
 
-export {}
+export type SessionWhere = 'cloud' | 'new' | 'here'
+export type SessionPlace = {
+  id: string
+  name: string
+  project: string
+  projectId: string | null
+  path: string
+  branch: string | null
+  hostId: string | null
+  /** A Git worktree, not a plain folder. */
+  git: boolean
+  /** On this computer. */
+  local: boolean
+}
 
 declare module 'orca' {
   interface PluginRequests {
@@ -39,6 +53,28 @@ declare module 'orca' {
     'board.dismiss': { input: { projects: string[] }; output: Board }
     /** Shows every closed project again. Answers the new board. */
     'board.restore': { input: Record<string, never>; output: Board }
+
+    /** Where a session can start. `cloudUnavailable` says why the cloud cannot be used from here. */
+    'session.options': { input: Record<string, never>; output: { workspaces: SessionPlace[]; focused: string | null; cloudUnavailable: string | null } }
+    /** What the workspace holds that a cloud session would not see. */
+    'session.preflight': { input: { workspaceId: string }; output: Preflight }
+    /**
+     * Starts Claude on a goal: in the cloud, in a new workspace of the same project, or in the
+     * workspace itself. A goal that is only a claude.ai/code link adds that session to the list.
+     * `key` is the row of a cloud session, null for a chat on this computer.
+     */
+    'session.start': { input: { goal: string; verify: string; workspaceId: string; where: SessionWhere }; output: { key: string | null } }
+    /** Sends a message to a cloud session. Rejects when Claude Code did not confirm it. */
+    'cloud.reply': { input: { key: string; text: string }; output: { sent: true } }
+    'cloud.check': { input: { key: string }; output: { ok: true } }
+    /** Makes a workspace in the session's project and continues the session there. */
+    'cloud.bring': { input: { key: string }; output: { workspaceId: string } }
+    /** Shows the terminal that is creating the session. */
+    'cloud.terminal': { input: { key: string }; output: { focused: boolean } }
+    /** The person has the session open: it is no longer new. */
+    'cloud.seen': { input: { key: string }; output: { ok: true } }
+    /** Takes a session off the board. It goes on in the cloud. */
+    'cloud.remove': { input: { key: string }; output: { ok: true } }
   }
   interface PluginPanelEvents {
     /**

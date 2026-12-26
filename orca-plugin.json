@@ -3,7 +3,7 @@
   "id": "agent-board",
   "name": "Agent Board",
   "version": "0.3.0",
-  "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Keyboard shortcuts jump to the next chat that needs you, step between projects or status groups (following the panel's tab), or go straight to project 1 to 9; finished projects can be closed from the board.",
+  "description": "Every agent chat across all your projects in one sidebar list, grouped by project or by Needs you, Failed, Working and Done. Start Claude sessions on your computer or in Claude's cloud, then follow, message and bring back the cloud ones from the same list. Keyboard shortcuts jump to the next chat that needs you, step between projects or status groups (following the panel's tab), or go straight to project 1 to 9; finished projects can be closed from the board.",
   "author": {
     "name": "0xnicholasy",
     "url": "https://github.com/0xnicholasy"
@@ -25,6 +25,11 @@
       "path": "media/screenshot-status.png",
       "caption": "Status tab: every chat sorted into Needs you, Failed, Working and Done; unread replies are bold with a blue dot.",
       "alt": "The Agents panel on its Status tab: chats under Needs you, Failed, Working and Done, unread ones in bold with a blue dot"
+    },
+    {
+      "path": "media/screenshot-cloud.png",
+      "caption": "Start Claude in the cloud or on your computer, and follow cloud sessions on the same board.",
+      "alt": "The New session form with a goal, a Done when line and Cloud selected, beside a cloud session that has a question"
     }
   ],
   "engines": {
@@ -203,6 +208,21 @@
     },
     {
       "kind": "storage:own"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "terminal:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "notifications:show"
     }
   ]
 }

@@ -1,5 +1,6 @@
 // Invented projects and chats for the preview page and the plugin page images (`src/preview.ts`). Times are
 // relative to load time, so the ages drawn in a screenshot look current.
+import { cloudRow, type CloudSession } from './cloud'
 import type { PsAgent, PsResult, PsWorktree, Repo } from './board'
 
 const now = Date.now()
@@ -151,3 +152,22 @@ export const demoPs: PsResult = {
     ])
   ]
 }
+
+const cloud = (own: Pick<CloudSession, 'key' | 'title' | 'project' | 'state' | 'reply'> & Partial<CloudSession>, ago: number): CloudSession => ({
+  id: 'session_01DemoDemoDemo',
+  projectId: 'demo',
+  branch: 'main',
+  since: Date.now() - ago * 60_000,
+  createdAt: Date.now() - 90 * 60_000,
+  checkedAt: Date.now() - 60_000,
+  unread: false,
+  ...own
+})
+
+/** Cloud sessions for the preview page and the screenshots. */
+export const demoCloudRows = [
+  cloudRow(cloud({ key: 'cloud:flaky', title: 'Fix the flaky checkout tests', project: 'storefront', state: 'working', reply: 'Two of the three tests race the payment webhook. I am making the test wait for the webhook event instead of a fixed second.' }, 24), '\u{1F6D2}', false),
+  cloudRow(cloud({ key: 'cloud:bundle', title: 'Make the JavaScript bundle smaller', project: 'docs-site', state: 'needs-you', unread: true, reply: 'The syntax highlighter is 40% of the bundle. Drop the 30 languages the docs never use, or load each language when a page needs it?' }, 3), '\u{1F4DA}', false),
+  cloudRow(cloud({ key: 'cloud:dead', title: 'Remove code nothing uses any more', project: 'api-server', state: 'unknown', reply: '', problem: 'Claude Code gave no answer.' }, 12), '\u{26A1}', false),
+  cloudRow(cloud({ key: 'cloud:start', title: 'Compare the docs with the code', project: 'docs-site', state: 'not-started', id: null, unread: true, reply: '', goal: 'Compare the docs with the code', problem: 'Error: not signed in to claude.ai.' }, 1), '\u{1F4DA}', false)
+]

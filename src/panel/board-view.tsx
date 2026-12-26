@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
-import { LuBot, LuKeyboard, LuListFilter, LuRefreshCw, LuX } from 'react-icons/lu'
+import { LuBot, LuCloud, LuKeyboard, LuListFilter, LuPlus, LuRefreshCw, LuX } from 'react-icons/lu'
 import { alphabetical, byProject, finished, keyLabel, SHORTCUT_KEYS, STATUS_LABELS, STATUS_ORDER, type BoardRow, type GroupBy, type ProjectGroup } from '../board'
 import { Button, Callout, Chip, Empty, IconButton, LoadingRows, Row, RowAction, SearchField, Section, ShowMore, Tabs, UnreadDot } from '../ui/controls'
 import { useListNav, useSearchKey } from '../ui/list-nav'
@@ -7,7 +7,10 @@ import { MenuButton, MenuPage, MenuRadio, MenuSeparator } from '../ui/menu'
 import { useSavedScroll } from '../ui/scroll'
 import { useStore } from '../ui/store'
 import { useNow } from '../ui/time'
-import { allProjects, closeProjects, finishedProjects, isFolded, isShown, openRow, projectId, refresh, restoreProjects, shownProject, store, toggle } from './state'
+import { CloudDetail } from './cloud-view'
+import { SessionForm } from './session-form'
+import { openCloud, openForm } from './sessions'
+import { allProjects, closeProjects, finishedProjects, isFolded, isShown, openRow, projectId, refresh, restoreProjects, rowsOf, shownProject, store, toggle } from './state'
 import { Counts, countsLine, StatusIcon, TONE } from './status'
 
 /** Rows per status group before "Show more". */
@@ -17,7 +20,15 @@ const PROJECT_PAGE = 4
 
 const named = (group: ProjectGroup) => (group.emoji ? `${group.emoji} ${group.project}` : group.project)
 
-export function BoardView() {
+/** The list of chats, or the page the person opened from it. */
+export function Page() {
+  const { composing, detail, board } = useStore(store)
+  if (composing) return <SessionForm />
+  const row = detail === null ? undefined : rowsOf(board).find((item) => item.key === detail)
+  return row?.cloud ? <CloudDetail row={row} cloud={row.cloud} /> : <BoardView />
+}
+
+function BoardView() {
   const state = useStore(store)
   const panelId = useId()
   const scroller = useRef<HTMLDivElement>(null)
@@ -36,6 +47,7 @@ export function BoardView() {
           <SearchField label="Search chats" placeholder="Chats, projects or replies" value={state.query} onChange={(query) => store.set({ query })} />
           {projects.length > 1 ? <ProjectMenu projects={projects} /> : null}
           {board ? <Shortcuts mac={board.mac ?? true} tab={tab} projects={Math.min(projects.length, 9)} /> : null}
+          <IconButton icon={LuPlus} label="New session" onClick={() => void openForm()} />
           <IconButton icon={LuRefreshCw} label="Refresh" busy={state.reloading} onClick={() => void refresh(true)} />
         </div>
         {ready ? (
@@ -73,7 +85,7 @@ function useCurrentInView(scroller: RefObject<HTMLElement | null>, current: stri
 }
 
 function Messages() {
-  const { board, loadError, actionError, note, current } = useStore(store)
+  const { board, loadError, actionError, note, notice, current } = useStore(store)
   // The note holds only while its chat is the marked one: moving anywhere else in Orca ends it.
   const hint = note !== null && note.key === current && !actionError ? note.text : null
   const missing = board?.truncated
@@ -81,12 +93,17 @@ function Messages() {
     : board?.missingHosts?.length
       ? `Chats on ${board.missingHosts.join(', ')} are not shown: Orca's CLI does not reach them from here.`
       : null
-  if (!loadError && !actionError && !hint && !missing) return null
+  if (!loadError && !actionError && !hint && !notice && !missing) return null
   return (
     <div className="messages">
       {actionError ? (
         <Callout tone="bad" onDismiss={() => store.set({ actionError: null })}>
           {actionError}
+        </Callout>
+      ) : null}
+      {notice ? (
+        <Callout tone="muted" onDismiss={() => store.set({ notice: null })}>
+          {notice}
         </Callout>
       ) : null}
       {hint ? (
@@ -206,7 +223,7 @@ function Chats({ projects }: { projects: ProjectGroup[] }) {
         Closed projects come back when a chat in them changes.
       </Empty>
     ) : (
-      <Empty icon={LuBot} title="No chats yet">
+      <Empty icon={LuBot} title="No chats yet" action={<Button onClick={() => void openForm()}>New session</Button>}>
         Chats you start in any project show up here.
       </Empty>
     )
@@ -296,6 +313,14 @@ function ChatRow({ row, now, inProject }: { row: BoardRow; now: number; inProjec
       </span>
     )
   }
+  if (row.cloud) {
+    place.push(
+      <span key="cloud" className="with-icon">
+        <LuCloud aria-hidden="true" />
+        Cloud
+      </span>
+    )
+  }
   if (row.workspace) {
     place.push(
       <span key="workspace" className="truncate">
@@ -312,7 +337,7 @@ function ChatRow({ row, now, inProject }: { row: BoardRow; now: number; inProjec
       at={row.since}
       now={now}
       current={current === row.key}
-      onOpen={() => void openRow(row)}
+      onOpen={() => (row.cloud ? openCloud(row) : void openRow(row))}
       trailing={row.unread ? <UnreadDot label="New" /> : null}
     >
       {row.preview ? <span className="row-preview truncate">{row.preview}</span> : null}

@@ -2,6 +2,7 @@
 // only read this and call it.
 import { byProject, finished, GROUP_BY_KEY, type Board, type BoardRow, type GroupBy, type GroupId, type ProjectGroup } from '../board'
 import { createStore, isBoolean, isNumber, isString, message, saveOnChange, savedObject, savedRecord } from '../ui/store'
+import type { Checked, CloudAction, Draft, SessionOptions } from './sessions'
 import '../protocol'
 
 // Resource budget: Orca closes a hidden panel's page, so a hidden panel does nothing. A visible one
@@ -39,7 +40,27 @@ type State = {
 
   /** The chat Orca shows (the worker tracks it; a click or a shortcut sets it at once); its row is marked. */
   current: string | null
+
+  /** The form for a new session shows instead of the list. */
+  composing: boolean
+  /** The cloud session whose page shows instead of the list. */
+  detail: string | null
+  /** The newest `reveal` already followed (see Board). */
+  revealed: number
+  draft: Draft
+  /** Unsent replies by session. */
+  replies: Record<string, string>
+  /** Where a session can start; null until the form has asked. */
+  options: SessionOptions | null
+  checked: Checked | null
+  starting: boolean
+  formError: string | null
+  /** A chat on this computer was started and is not on the board yet. */
+  notice: string | null
+  actions: Record<string, CloudAction>
 }
+
+const EMPTY_DRAFT: Draft = { goal: '', verify: '', workspaceId: '', where: 'cloud' }
 
 export const store = createStore<State>({
   board: null,
@@ -54,16 +75,32 @@ export const store = createStore<State>({
   expanded: {},
   scroll: {},
   scrolledTo: null,
-  current: null
+  current: null,
+  composing: false,
+  detail: null,
+  revealed: 0,
+  draft: EMPTY_DRAFT,
+  replies: {},
+  options: null,
+  checked: null,
+  starting: false,
+  formError: null,
+  notice: null,
+  actions: {}
 })
 
 const VIEW_KEY = 'panel.view'
 const pickView = ({ query, project, collapsed, expanded, scroll, scrolledTo }: State) => ({ query, project, collapsed, expanded, scroll, scrolledTo })
+/** The page open and what is typed in it, so a hidden panel comes back to an unfinished goal or reply. */
+const PAGE_KEY = 'panel.page'
+const pickPage = ({ composing, detail, revealed, draft, replies }: State) => ({ composing, detail, revealed, draft, replies })
 
 /** Reads back what the person left. Anything malformed falls back to its default. */
 async function restore(): Promise<void> {
-  const [rawView, rawTab] = await Promise.all([orca.storage.get(VIEW_KEY), orca.storage.get(GROUP_BY_KEY)])
+  const [rawView, rawTab, rawPage] = await Promise.all([orca.storage.get(VIEW_KEY), orca.storage.get(GROUP_BY_KEY), orca.storage.get(PAGE_KEY)])
   const view = savedObject(rawView)
+  const page = savedObject(rawPage)
+  const draft = savedRecord(page.draft, isString)
   store.set({
     // Anything but 'status' is the Projects tab, as the worker reads it.
     tab: rawTab === 'status' ? 'status' : 'project',
@@ -72,7 +109,12 @@ async function restore(): Promise<void> {
     collapsed: savedRecord(view.collapsed, isBoolean),
     expanded: savedRecord(view.expanded, isBoolean),
     scroll: savedRecord(view.scroll, isNumber),
-    scrolledTo: isString(view.scrolledTo) ? view.scrolledTo : null
+    scrolledTo: isString(view.scrolledTo) ? view.scrolledTo : null,
+    composing: page.composing === true,
+    detail: isString(page.detail) ? page.detail : null,
+    revealed: isNumber(page.revealed) ? page.revealed : 0,
+    draft: { ...EMPTY_DRAFT, ...draft, where: draft.where === 'new' || draft.where === 'here' ? draft.where : 'cloud' },
+    replies: savedRecord(page.replies, isString)
   })
 }
 
@@ -88,6 +130,10 @@ function accept(next: Board): void {
   if (board && next.updatedAt <= board.updatedAt) return
   // The worker knows which chat Orca shows, including after a move made in Orca itself.
   store.set({ board: next, ...(next.current !== undefined ? { current: next.current } : {}) })
+  // The chat just started has arrived.
+  if (board && next.total > board.total) store.set({ notice: null })
+  const { reveal } = next
+  if (reveal && reveal.at > store.get().revealed) store.set({ revealed: reveal.at, detail: reveal.key, composing: false })
 }
 
 /** Only the newest request counts, so a slow older answer never overwrites a newer one. */
@@ -150,7 +196,8 @@ export const toggle = (field: 'collapsed' | 'expanded', id: string, on: boolean)
  * to that chat's project so the panel follows the keyboard.
  */
 function focus({ key, project, group }: { key: string; project: string; group?: GroupId }): void {
-  store.set({ current: key, note: null })
+  // The list shows the chat; an unfinished goal waits in the form.
+  store.set({ current: key, note: null, detail: null, composing: false })
   const state = store.get()
   // Only the tab showing is touched, so the other tab's folds stay as the person left them.
   const id = state.tab === 'status' ? group : projectId(project)
@@ -203,6 +250,7 @@ export async function start(): Promise<void> {
     await restore()
     saveOnChange(store, VIEW_KEY, pickView)
     saveOnChange(store, GROUP_BY_KEY, (state) => state.tab)
+    saveOnChange(store, PAGE_KEY, pickPage)
   } catch (reason) {
     console.error(`Could not read the saved view: ${message(reason)}`)
   }

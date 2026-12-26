@@ -2,7 +2,8 @@
 
 An [Orca](https://www.onorca.dev) plugin that adds an **Agents** panel to the right sidebar: every
 agent chat across all your projects in one list, so you can see which one needs you without
-clicking through workspaces.
+clicking through workspaces. It also starts Claude sessions, on your computer or in Claude's cloud,
+and keeps the cloud ones in the same list.
 
 ![The Agents panel grouped by project, beside the same chats grouped by status](media/cover.png)
 
@@ -29,10 +30,11 @@ Two tabs:
 - **Projects**: one collapsible section per project, ordered by its most urgent chat. The header
   counts the chats that need you, failed or are working, and shows a blue dot when there are unread
   replies.
-- **Status**: every chat in four groups, the way the Orca phone app sorts them:
+- **Status**: every chat in groups, the way the Orca phone app sorts them:
   - **Needs you**: the agent is waiting for an answer or a permission.
   - **Failed**: the last turn failed or was interrupted.
   - **Working**: the agent is running.
+  - **Unknown**: cloud sessions whose status could not be read. This group shows only when there is one.
   - **Done**: finished, unread ones first.
   - **Cleared**: finished chats you cleared in Orca. Orca's sidebar shows them with no status, so they are kept apart from Done, in a section that starts folded. A cleared chat that starts working or needs you again moves back up.
 
@@ -44,6 +46,54 @@ project, workspace or reply.
 
 ![Projects tab](media/screenshot-projects.png)
 ![Status tab](media/screenshot-status.png)
+
+## Start a session
+
+Press **+** at the top of the panel, say what Claude should get done, and choose where it runs:
+
+- **Cloud** starts the session on claude.ai. It keeps running when your computer sleeps.
+- **New workspace** starts Claude in a new Orca workspace of the project.
+- **This workspace** starts Claude in the workspace you picked.
+
+**Done when** tells Claude how to check its own work before it stops. Leave it empty in a repo that
+has `.claude/skills/verify/SKILL.md`, and Claude is told to use that skill. The light bulb holds five
+goals to start from: flaky tests, dead code, slow CI, bundle size and outdated docs.
+
+![The form that starts a session, beside a cloud session that has a question](media/screenshot-cloud.png)
+
+The form follows how Boris Cherny, who created Claude Code, is
+[reported to work](https://pithica.com/d/how-the-creator-of-claude-code-works-today.json): give Claude
+a large goal and a way to prove it is done, run it in the cloud, and step in only when it asks.
+
+## Cloud sessions
+
+You need [Claude Code](https://code.claude.com/docs) on macOS or Linux, signed in with a claude.ai
+account that can use Claude Code in the cloud. Tested with Claude Code 2.1.358.
+
+The cloud works on a copy of your repo from GitHub, so the form warns you about unpushed commits and
+changed files. Claude Code creates the session in an Orca terminal, which closes by itself after
+about 10 seconds. If Claude Code asks something first, such as whether it can trust the folder, the
+row moves to **Needs you** and takes you to that terminal.
+
+Click a cloud session to read Claude's last answer and:
+
+- **Send a message** when it is working or done.
+- **Answer on claude.ai** when it has a question. Claude Code cannot pass an answer to an open
+  question, so the panel takes you to the page that can. Orca also shows a notification.
+- **Bring to this computer** to continue it in a new workspace, with the whole conversation. Work
+  the session has not pushed to its branch stays in the cloud.
+- **Remove from list**. The session keeps running. Archive or delete it on claude.ai.
+
+Claude Code has no command that lists your cloud sessions, so the board shows the ones you started
+here. To follow another one, paste its `claude.ai/code` link into the form.
+
+**What a status check costs.** Each check runs Claude Code for about 10 seconds with a small model
+(Haiku) and counts toward your Claude usage, at less than $0.001 a check in our measurements. The
+model may only call the tool that reads the session. A running session is checked after 1 minute,
+then every 2 minutes, every 5 minutes after the first 10, and every 15 minutes after an hour. While
+the panel is hidden, checks are at least 10 minutes apart. They stop after a day without a change.
+A session with a question is checked only while the panel shows, every 5 minutes and later every 15.
+Sessions that are done are never checked. The refresh button on a session checks it at once.
 
 ## Shortcuts
 
@@ -97,14 +147,23 @@ The plugin runs a small Node worker (Orca's `trusted-worker` profile), so Orca a
 - `workspace:read`: list your workspaces and their agent status.
 - `workspace:write`: open a workspace when you click a row or press a shortcut.
 - `agent:read`: hear agent status changes as they happen.
-- `storage:own`: remember which finished projects you closed and how you left the panel.
+- `storage:own`: remember which finished projects you closed, how you left the panel and your cloud
+  sessions.
+- `agent:launch` and `workspace:create`: start Claude in a workspace, or in a new one.
+- `terminal:send` and `terminal:read`: open the terminal in which Claude Code creates a cloud session
+  or brings one here, and read the new session's address from it. The plugin reads no other terminal.
+- `notifications:show`: tell you when a cloud session has a question.
 
 The worker also runs the `orca` CLI as your user, read-only (`orca worktree ps` and
 `orca repo list`), plus `orca worktree activate` when you open a Git worktree the plugin host does
-not list, and `orca plugin list` / `orca plugin open` when you press the show-panel shortcut. It
-makes no network requests, and the panel has no network access. Orca's plugin storage on your machine
-holds the finished projects you closed and how you left the panel: its tab, search, project filter,
-folded sections, scroll position and the id of the marked chat.
+not list, and `orca plugin list` / `orca plugin open` when you press the show-panel shortcut. For
+cloud sessions it runs `claude`, which talks to claude.ai with your own sign-in, and `git status` and
+`git remote` in the workspace you start from. The plugin never sees your sign-in, makes no network
+requests of its own, and the panel has no network access.
+
+Orca's plugin storage on your machine holds the finished projects you closed, how you left the panel
+(its tab, search, project filter, folded sections, scroll position, the id of the marked chat, and a
+goal you have not started yet) and your cloud sessions, with the title and last answer of each.
 
 ## How it works
 
@@ -133,6 +192,10 @@ folded sections, scroll position and the id of the marked chat.
 - Every reload logs how many chats it showed and which it left out and why (archived, closed
   workspace, removed, no open chat, duplicate): run `orca plugin logs <plugin key>` and look for
   `left out`.
+- `src/cloud-worker.ts` starts, checks and messages cloud sessions, `src/cloud-system.ts` runs `claude`
+  and `git`, and `src/cloud.ts` reads their answers (pure functions). The goal reaches Claude Code
+  through a private temporary file and is never part of a shell command. A session is saved before
+  it is started, so one that Orca lost track of shows as Unknown and is never started twice.
 - The show-panel shortcut runs `orca plugin open <key> --panel board`, looking the plugin's key up
   once with `orca plugin list`. That is one CLI run per press, never on a reload.
 
@@ -149,6 +212,7 @@ two of them on every agent event made Orca lag (about 40 a minute with 8 agents 
   90 seconds to pick up new replies. Statuses do not wait for this (they come from events); only
   titles and reply previews can lag that far.
 - The project list (names, emoji) is re-read every 10 minutes.
+- Cloud sessions are checked one at a time, at the pace given in [Cloud sessions](#cloud-sessions).
 - A board that did not change is not redrawn; ages redraw every 30 seconds.
 
 Measured with 8 agents working: 1 CLI run in 2 minutes, down from about 40.
@@ -169,10 +233,11 @@ npm test                       # panel, board and worker tests
 orca plugin validate . --json
 ```
 
-A development copy loads as `local.agent-board`; uninstall the directory copy first so the two do
-not both bind `Cmd+Shift+U`. The screenshots come from the preview page and the invented data in
+A development copy loads as `local.agent-board`. Turn the directory copy off first with
+`orca plugin disable 0xnicholasy.agent-board`, so the two do not both bind `Cmd+Shift+U`. Uninstalling
+it would also remove its saved data. The screenshots come from the preview page and the invented data in
 `src/demo.ts`.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). [THIRD-PARTY.md](THIRD-PARTY.md) names the project the cloud status check follows.

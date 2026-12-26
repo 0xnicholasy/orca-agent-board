@@ -62,3 +62,177 @@ kbd {
   font-size: 11px;
   white-space: nowrap;
 }
+
+/* The form for a new session, and one cloud session. */
+
+.page-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+}
+
+.page-title,
+.page-place {
+  flex: 1;
+  font-size: 12px;
+}
+
+.page-title {
+  font-weight: 600;
+}
+
+.page-place {
+  color: var(--muted);
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.page > * {
+  flex: none;
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 5px 8px;
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  outline: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  user-select: text;
+}
+
+.field:focus {
+  border-color: var(--focus);
+}
+
+.field::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+textarea.field {
+  field-sizing: content;
+  resize: none;
+}
+
+.goal {
+  min-height: 108px;
+  max-height: 50vh;
+}
+
+.form-row {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.form-row > span {
+  color: var(--muted);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.choice {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.choice span {
+  display: block;
+  padding: 5px 8px;
+  border: 1px solid var(--field);
+  border-radius: 6px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.choice input:checked + span {
+  border-color: var(--fg);
+  background: var(--current);
+  font-weight: 600;
+}
+
+.choice input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.choice input:disabled + span {
+  opacity: 0.5;
+}
+
+.cloud-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.cloud-title:focus {
+  outline: none;
+}
+
+.cloud-facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  margin-top: -8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.cloud-reply {
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.cloud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.form-footer {
+  padding: 8px;
+}
+
+.reply {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.reply .button.grow,
+.reply .field {
+  flex: 1;
+  max-height: 40vh;
+}

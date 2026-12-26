@@ -36,6 +36,8 @@ import {
   type PsResult,
   type Repo
 } from './board'
+import { createCloud } from './cloud-worker'
+import { defaultSystem, type CloudSystem } from './cloud-system'
 import './protocol'
 
 /** Runs the `orca` CLI and answers its stdout. */
@@ -188,7 +190,7 @@ type AgentEvent = {
   mainAgent?: { outcome?: string; stateStartedAt: number }
 }
 
-export function createActivate(run: CliRunner, clock: () => number = Date.now) {
+export function createActivate(run: CliRunner, clock: () => number = Date.now, system: CloudSystem = defaultSystem()) {
   return function activate(orca: OrcaWorkerApi): void {
     /** `base` is the last CLI answer as built; `board` is it with event patches laid over. */
     let cached: { base: Board; board: Board; at: number; status: string } | null = null
@@ -217,6 +219,9 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
      * undefined until the first event. Marks the panel's current row (see `shownChat`).
      */
     let focus: Place | null | undefined
+    /** The cloud session last opened from the board, until the person moves to a workspace. */
+    let openCloud: string | null = null
+    let reveal: Board['reveal']
 
     /**
      * Each workspace's agent state, unread flag and number of open chats. `lastActivityAt` is left
@@ -299,6 +304,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         }
         rows.push(row)
       }
+      rows.push(...cloud.rows())
       const shown = hideDismissed(rows, dismissed)
       if (trusted && Object.keys(shown.live).length !== Object.keys(dismissed).length) {
         // A closed project came back (a chat in it changed): forget that it was closed.
@@ -311,7 +317,8 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         total: shown.rows.length,
         closed: shown.closed,
         mac: MAC,
-        current: shownChat(shown.rows, focus, lastOpened)
+        current: shown.rows.some((row) => row.key === openCloud) ? openCloud : shownChat(shown.rows, focus, lastOpened),
+        ...(reveal ? { reveal } : {})
       }
     }
 
@@ -438,6 +445,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         const [psOut, repoList] = await Promise.all([
           run(['worktree', 'ps', '--limit', PS_LIMIT, '--json']),
           readRepos(),
+          cloud.ready(),
           dismissedLoaded ? undefined : (dismissedReady = dismissedReady.then(() => (dismissedLoaded ? undefined : readDismissed())))
         ])
         const dropped = new Map<DropReason, string[]>()
@@ -555,6 +563,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     function reached(key: string | undefined, place: Place): void {
       if (!key) return
       lastOpened = key
+      openCloud = null
       focus = { id: place.id, kind: place.kind, path: place.path, hostId: place.hostId }
       resettle()
     }
@@ -590,6 +599,21 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       return cached?.board ?? (await getBoard(false))
     }
 
+    const cloud = createCloud({
+      orca,
+      system,
+      clock,
+      changed: resettle,
+      opened: (key) => {
+        lastOpened = openCloud = key
+        resettle()
+      },
+      emojiOf: (project) => {
+        const icon = repos?.list.find((repo) => repo.displayName === project)?.repoIcon
+        return icon?.type === 'emoji' ? (icon.emoji ?? '') : ''
+      }
+    })
+
     orca.events.on('agent.status.changed', onAgentStatus)
     orca.events.on('workspace.removed', onWorkspaceRemoved)
     // A workspace made again where one was just removed: its chats may show at once. A Git worktree
@@ -603,7 +627,10 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         }
       }
     })
-    orca.panels.handle('board.get', (input) => getBoard(input?.force === true))
+    orca.panels.handle('board.get', (input) => {
+      cloud.panelAsked()
+      return getBoard(input?.force === true)
+    })
     orca.panels.handle('board.open', open)
     orca.panels.handle('board.dismiss', dismissProjects)
     orca.panels.handle('board.restore', restoreProjects)
@@ -643,6 +670,14 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
      * other chats, Orca shows whichever tab was last open there, so the answer says to pick it.
      */
     async function goTo(row: BoardRow, answer: string): Promise<Answer> {
+      if (row.cloud) {
+        // It has no workspace to show, so the panel opens on it.
+        lastOpened = openCloud = row.key
+        reveal = { key: row.key, at: clock() }
+        resettle()
+        await showPanel()
+        return { answer, tone: toneOf(row) }
+      }
       const result = await show({ ...row, since: row.since || undefined })
       if (!result.opened) return { answer: result.reason ?? 'Could not open that chat.', tone: 'danger' }
       try {
@@ -654,9 +689,9 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       if (others > 0) {
         return { answer: `${answer}: pick it in Orca's chat tabs (its workspace has ${others + 1} chats)`, tone: 'neutral' }
       }
-      const tone: Tone = row.group === 'failed' ? 'danger' : row.group === 'needs-you' ? 'warning' : 'success'
-      return { answer, tone }
+      return { answer, tone: toneOf(row) }
     }
+    const toneOf = (row: BoardRow): Tone => (row.group === 'failed' ? 'danger' : row.group === 'needs-you' ? 'warning' : 'success')
 
     /**
      * The workspace Orca names by `id`, or null for none or one it cannot match. Orca's focus
@@ -674,6 +709,8 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
     }
     /** The workspace Orca shows now, or null when none is focused or it cannot be matched. */
     async function focusedPlace(): Promise<Place | null> {
+      // The person is on a cloud session: the section shortcuts go on from it, not from the workspace behind it.
+      if (openCloud) return null
       try {
         return await placeById((await orca.host.call('workspace.readContext'))?.workspaceId)
       } catch (error) {
@@ -692,6 +729,7 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
         .then((place) => {
           if (report !== focusReport || (focus !== undefined && (focus?.id ?? null) === (place?.id ?? null))) return
           focus = place
+          openCloud = null
           resettle()
         })
         .catch((error: unknown) => {
@@ -796,25 +834,28 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now) {
       pluginKey = key
       return key
     }
+    async function showPanel(): Promise<void> {
+      const openPanel = async (key: string) =>
+        unwrap(parseCli<unknown>(await run(['plugin', 'open', key, '--panel', PANEL_ID, '--json'])))
+      const key = await resolvePluginKey()
+      try {
+        await openPanel(key)
+      } catch (error) {
+        // Most failures (a full-page view such as Settings is showing) are not about the key, so
+        // the key is kept. Only an unknown key, as after a reinstall under another key, is looked
+        // up again, and the open retried once with the new key.
+        if (!/not (found|installed)|unknown plugin|no plugin/i.test(error instanceof Error ? error.message : '')) throw error
+        pluginKey = null
+        const fresh = await resolvePluginKey()
+        if (fresh === key) throw error
+        await openPanel(fresh)
+      }
+    }
     command(
       SHOW_PANEL_COMMAND,
       'show panel',
       async () => {
-        const openPanel = async (key: string) =>
-          unwrap(parseCli<unknown>(await run(['plugin', 'open', key, '--panel', PANEL_ID, '--json'])))
-        const key = await resolvePluginKey()
-        try {
-          await openPanel(key)
-        } catch (error) {
-          // Most failures (a full-page view such as Settings is showing) are not about the key, so
-          // the key is kept. Only an unknown key, as after a reinstall under another key, is looked
-          // up again, and the open retried once with the new key.
-          if (!/not (found|installed)|unknown plugin|no plugin/i.test(error instanceof Error ? error.message : '')) throw error
-          pluginKey = null
-          const fresh = await resolvePluginKey()
-          if (fresh === key) throw error
-          await openPanel(fresh)
-        }
+        await showPanel()
         return null
       },
       'Could not show the Agents panel'
