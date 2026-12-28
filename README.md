@@ -106,7 +106,7 @@ The section keys (next / previous, 1 to 9, chat in section) follow the panel's t
 | `Cmd+Shift+U` (`Ctrl+Shift+U` on Windows and Linux) | Open the next chat that needs you: Needs you first, then Failed, then finished but unread. Press again for the one after; it wraps round. Works with the panel closed. The result shows for 4 seconds in the status bar's **Agents** item (also clickable), including "No chat needs you right now." when the queue is empty. |
 | `Cmd+Alt+]` / `Cmd+Alt+[` | Next / previous section: a project on the Projects tab (most urgent first), a status group on the Status tab (empty ones skipped). Starts from the chat in the workspace Orca shows now and opens the section's first chat; wraps round. |
 | `Cmd+Alt+1` … `Cmd+Alt+9` | Projects tab: go straight to project 1 to 9, numbered as the project filter lists them (alphabetical, so a number changes only when a project is added, closed or gone). Status tab: `1` Needs you, `2` Failed, `3` Working, `4` Done, `5` Cleared. Opens the section's first chat. |
-| `Cmd+Alt+.` / `Cmd+Alt+,` | Next / previous chat in the current section (the project, or on the Status tab the status group), wrapping round. A terminal agent's own pane gets focus. Orca gives plugins no way to select a native chat tab, so for two native chats in the same workspace the status bar names the chat and says to pick it in Orca's chat tabs. |
+| `Cmd+Alt+.` / `Cmd+Alt+,` | Next / previous chat in the current section (the project, or on the Status tab the status group), wrapping round. Opens the chat's own tab or terminal pane. If Orca does not select the tab, the status bar names the chat and says to pick it in Orca's chat tabs. |
 | `Cmd+Shift+J` | Show the Agents panel in the right sidebar. |
 | `/`, arrow keys, `Enter` | In the panel: jump to the search box, move through sections and chats, open a chat or fold a section. |
 
@@ -119,6 +119,11 @@ The marked row is the chat Orca shows, and it follows you when you move to anoth
 Orca itself. Orca tells plugins which workspace is focused but not which of its chat tabs shows, so
 in a workspace with several chats only a chat you opened from the board is marked; otherwise no row
 is.
+
+When you open a chat from the board, Orca shows that chat's tab, even if its workspace has several.
+Orca's plugin API can't select a chat tab, so the plugin borrows undocumented calls from Orca's own
+command-line tool. If an Orca update breaks them, the board still opens the workspace and tells you
+which tab to pick.
 
 The filter button at the top of the panel narrows the board to one project (both tabs). It is
 remembered across restarts; a remembered project with no chats left shows every project again.

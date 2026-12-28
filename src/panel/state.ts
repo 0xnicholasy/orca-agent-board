@@ -154,7 +154,7 @@ export async function refresh(force = false): Promise<void> {
   }
 }
 
-/** Orca shows a workspace's last open chat tab, which a plugin cannot change. */
+/** For when Orca would not select the chat's tab: it then shows the workspace's last open one. */
 export function tabNote(title: string, chats: number): string {
   return `Its workspace has ${chats} chats. If Orca shows another one, pick "${title}" in the chat tabs.`
 }

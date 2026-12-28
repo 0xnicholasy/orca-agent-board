@@ -25,4 +25,9 @@ declare module 'node:os' {
   export function tmpdir(): string
 }
 
-declare const process: { env: Record<string, string | undefined>; platform: string; execPath: string; getuid?: () => number }
+declare module 'node:module' {
+  export function createRequire(file: string): (id: string) => unknown
+}
+
+/** `resourcesPath` is Electron's, so it is missing in a plain Node process. */
+declare const process: { env: Record<string, string | undefined>; platform: string; execPath: string; resourcesPath?: string; getuid?: () => number }

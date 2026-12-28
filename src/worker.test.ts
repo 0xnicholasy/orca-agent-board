@@ -596,6 +596,57 @@ test("a terminal agent's own pane gets focus; a native chat in a workspace with 
   await worker.deactivate()
 })
 
+test("opening a native chat selects its own tab after its workspace, and says to pick it when Orca will not", async () => {
+  const steps: string[] = []
+  let refuse = false
+  const host = focusedHost('ws-web')
+  host.respond('workspace.open', () => {
+    steps.push('workspace')
+    return { opened: true }
+  })
+  const revealChat = async ({ sessionId }: { sessionId: string }) => {
+    steps.push(sessionId)
+    if (refuse) throw new Error('This chat is no longer on this host.')
+    return { settled: Promise.resolve() }
+  }
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW, undefined, revealChat) }, { host })
+  const board = (await worker.request('board.get', {})) as Board
+  const { worktreeId, workspaceKind, path, hostId, key } = board.groups.flatMap((g) => g.rows).find((r) => r.key === 'chat-failed')!
+  const click = () => worker.request('board.open', { worktreeId, workspaceKind, path, hostId, key })
+  assert.deepEqual(await click(), { opened: true })
+  assert.deepEqual(steps, ['workspace', 'chat-failed'])
+  refuse = true
+  assert.deepEqual(await click(), { opened: true, others: 1 })
+  await worker.deactivate()
+})
+
+test('a click still waiting for its tab gives way to a newer click', async () => {
+  let started = () => {}
+  let release = () => {}
+  const waiting = new Promise<void>((resolve) => (started = resolve))
+  let stillWanted: boolean | undefined
+  const revealChat = async (_chat: unknown, wanted: () => boolean) => {
+    started()
+    await new Promise<void>((resolve) => (release = resolve))
+    stillWanted = wanted()
+    return { settled: Promise.resolve() }
+  }
+  const worker = await mountWorker({ default: createActivate(fakeCli([]), () => NOW, undefined, revealChat) }, { host: focusedHost('ws-web') })
+  const rows = ((await worker.request('board.get', {})) as Board).groups.flatMap((g) => g.rows)
+  const click = (wantedKey: string) => {
+    const { worktreeId, workspaceKind, path, hostId, key } = rows.find((r) => r.key === wantedKey)!
+    return worker.request('board.open', { worktreeId, workspaceKind, path, hostId, key })
+  }
+  const first = click('chat-failed')
+  await waiting
+  await click('chat-working')
+  release()
+  await first
+  assert.equal(stillWanted, false)
+  assert.equal(((await worker.request('board.get', {})) as Board).current, 'chat-working')
+  await worker.deactivate()
+})
+
 test('the show-panel shortcut keeps its key when opening fails for another reason, and re-lists an unknown key', async () => {
   const calls: string[][] = []
   let installed = 'local.agent-board'

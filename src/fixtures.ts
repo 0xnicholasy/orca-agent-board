@@ -33,6 +33,7 @@ export const ps: PsResult = {
         },
         {
           orcaSessionId: 'chat-failed',
+          paneKey: 'structured-agent-session-chat-failed:leaf-failed',
           state: 'done',
           agentType: 'claude',
           conversationName: 'Fix flaky checkout tests',

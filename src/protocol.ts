@@ -26,9 +26,8 @@ declare module 'orca' {
      */
     'board.get': { input: { force?: boolean }; output: Board }
     /**
-     * Shows a row's chat: a terminal agent's pane, else the workspace it lives in, as clicking it in
-     * Orca's sidebar does. `key` is the
-     * row's chat: the project shortcuts start from it while its workspace has focus.
+     * Shows a row's chat: a terminal agent's pane, or a native chat's tab in its workspace. `key` is
+     * the row's chat: its tab is selected, and the project shortcuts start from it while its workspace has focus.
      */
     'board.open': {
       input: {
@@ -42,7 +41,7 @@ declare module 'orca' {
       }
       /**
        * `others` counts the other chats on the board in the same workspace when the chat's own pane
-       * could not be focused: Orca then shows whichever of its chat tabs was open last.
+       * or tab could not be selected: Orca then shows whichever of its chat tabs was open last.
        */
       output: { opened: boolean; reason?: string; others?: number }
     }

@@ -36,6 +36,7 @@ import {
   type PsResult,
   type Repo
 } from './board'
+import { defaultRevealChat, isNativeChat, type RevealChat } from './chat-tab'
 import { createCloud } from './cloud-worker'
 import { defaultSystem, type CloudSystem } from './cloud-system'
 import './protocol'
@@ -190,7 +191,10 @@ type AgentEvent = {
   mainAgent?: { outcome?: string; stateStartedAt: number }
 }
 
-export function createActivate(run: CliRunner, clock: () => number = Date.now, system: CloudSystem = defaultSystem()) {
+/** Selects no tab, so a test that passes no `revealChat` never reaches the running Orca. */
+const noReveal: RevealChat = () => Promise.reject(new Error('selecting chat tabs is off'))
+
+export function createActivate(run: CliRunner, clock: () => number = Date.now, system: CloudSystem = defaultSystem(), revealChat: RevealChat = noReveal) {
   return function activate(orca: OrcaWorkerApi): void {
     /** `base` is the last CLI answer as built; `board` is it with event patches laid over. */
     let cached: { base: Board; board: Board; at: number; status: string } | null = null
@@ -514,16 +518,40 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now, s
       return load(current?.key ?? '', current?.open ?? null)
     }
 
+    /** Counts `show` calls: a slow one must not pull Orca back from the chat opened after it. */
+    let latestShow = 0
+    /**
+     * Makes a native chat's tab the active one in its workspace, just opened: opening a
+     * workspace alone brings back whichever tab was last used there. False when the row is not a
+     * native chat, a newer `show` took over, or Orca would not select it.
+     */
+    async function selectTab(key: string | undefined, turn: number): Promise<boolean> {
+      const row = key && cached?.base.groups.flatMap((g) => g.rows).find((r) => r.key === key)
+      if (!row || !isNativeChat(row.paneKey) || turn !== latestShow) return false
+      const failed = (error: unknown) => {
+        orca.log(`selecting the chat's tab failed: ${error instanceof Error ? error.message : String(error)}`)
+        return false
+      }
+      try {
+        const { settled } = await revealChat({ sessionId: row.key, worktreeId: row.worktreeId }, () => turn === latestShow)
+        // Not waited for: a shortcut press is dropped while the last one still runs.
+        settled.catch(failed)
+        return turn === latestShow
+      } catch (error) {
+        return failed(error)
+      }
+    }
     /**
      * Shows a row's chat. A terminal agent's own pane is focused when Orca's agent list for the
      * workspace names its terminal (matched on when it entered its current state); a native chat
-     * has no terminal, so its workspace is shown, as clicking it in Orca's sidebar does. The
+     * has no terminal, so its workspace is shown and then its tab selected (`selectTab`). The
      * workspace is found by id (`placeOf`): several folder workspaces can share one folder, and
      * opening the first one there would show another workspace's chats.
-     * `focused` says whether the chat's own pane got focus.
+     * `focused` says whether the chat's own pane or tab is the one Orca shows.
      */
     async function show(target: OpenTarget): Promise<OpenResult & { focused?: boolean }> {
       const { worktreeId, workspaceKind, path, hostId, key, since } = target
+      const turn = ++latestShow
       const chat = { worktreeId, workspaceKind, path, hostId }
       const { workspaces } = await orca.host.call('workspace.list')
       const match = placeOf(chat, workspaces)
@@ -541,8 +569,9 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now, s
           }
         }
         await orca.host.call('workspace.open', { workspaceId: match.id })
-        reached(key, match)
-        return { opened: true, focused: false }
+        if (turn === latestShow) reached(key, match)
+        const focused = await selectTab(key, turn)
+        return { opened: true, focused }
       }
       if (workspaceKind === 'git' && worktreeId) {
         const answer = await run(['worktree', 'activate', '--worktree', `id:${worktreeId}`, '--json'])
@@ -550,8 +579,9 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now, s
         if (envelope?.ok === false) {
           return { opened: false, reason: envelope.error?.message ?? 'Orca could not open that workspace.' }
         }
-        reached(key, placeOfRow(chat))
-        return { opened: true, focused: false }
+        if (turn === latestShow) reached(key, placeOfRow(chat))
+        const focused = await selectTab(key, turn)
+        return { opened: true, focused }
       }
       orca.log(`board.open: no workspace ${worktreeId || '(no id)'} at ${path} on ${hostId ?? 'this machine'}`)
       return { opened: false, reason: 'Orca no longer lists this workspace.' }
@@ -568,8 +598,8 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now, s
       resettle()
     }
     /**
-     * How many other chats on the board share a chat's workspace. A plugin cannot select one of a
-     * workspace's chat tabs, so after opening a native chat's workspace any of them may show.
+     * How many other chats on the board share a chat's workspace. When the chat's own tab could not
+     * be selected, any of them may show.
      */
     function othersIn(chat: OpenTarget): number {
       if (!chat.key) return 0
@@ -665,9 +695,9 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now, s
     }
 
     /**
-     * Opens a row's chat, tells open panels which chat that is, and words the result. A plugin can
-     * open a native chat's workspace but not select one of its chat tabs: when that workspace has
-     * other chats, Orca shows whichever tab was last open there, so the answer says to pick it.
+     * Opens a row's chat, tells open panels which chat that is, and words the result. When
+     * the chat's tab could not be selected and its workspace has other chats, Orca shows whichever
+     * tab was last open there, so the answer says to pick it.
      */
     async function goTo(row: BoardRow, answer: string): Promise<Answer> {
       if (row.cloud) {
@@ -883,4 +913,4 @@ export function createActivate(run: CliRunner, clock: () => number = Date.now, s
   }
 }
 
-export default createActivate(defaultRunner())
+export default createActivate(defaultRunner(), Date.now, defaultSystem(), defaultRevealChat())
